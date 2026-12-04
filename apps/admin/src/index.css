@@ -4,16 +4,16 @@
 
 :root {
   --theme-p: #2196F3;
-  --theme-bg: #E3F2FD;
+  --theme-bg: #FFFFFF;
   --theme-card: #FFFFFF;
-  --theme-border: #90CAF9;
-  --theme-text: #0D47A1;
-  --theme-text2: #1565C0;
+  --theme-border: #E5E7EB;
+  --theme-text: #111827;
+  --theme-text2: #4B5563;
   --theme-accent: #64B5F6;
   --theme-btn: #2196F3;
   --theme-btn-text: #FFFFFF;
   --theme-header-bg: #FFFFFF;
-  --theme-sidebar-bg: #E3F2FD;
+  --theme-sidebar-bg: #FFFFFF;
   --theme-on-primary: #FFFFFF;
 
   --theme-dp: #E69D62;
@@ -30,11 +30,11 @@
 
   --bg-light: var(--theme-bg, #F8FAFC);
   --card-light: var(--theme-card, #FFFFFF);
-  --border-light: var(--theme-border, #E2E8F0);
+  --border-light: var(--theme-border, #E5E7EB);
   --text-light-primary: var(--theme-text, #0F172A);
   --text-light-secondary: var(--theme-text2, #475569);
-  --accent-light: var(--theme-accent, #2563EB);
-  --btn-light: var(--theme-btn, #1D4ED8);
+  --accent-light: var(--theme-accent, #2196F3);
+  --btn-light: var(--theme-btn, #2196F3);
 
   --bg-dark: var(--theme-dbg, #0A0F1D);
   --card-dark: var(--theme-dcard, #131B2E);
@@ -106,8 +106,8 @@
 
 html {
   scroll-behavior: smooth;
-  background-color: var(--theme-bg, var(--bg-light, #E3F2FD));
-  color: var(--theme-text, var(--text-light-primary, #0D47A1));
+  background-color: var(--theme-bg, var(--bg-light, #FFFFFF));
+  color: var(--theme-text, var(--text-light-primary, #111827));
 }
 
 html.dark,
@@ -119,8 +119,8 @@ html.dark #root {
 
 body,
 #root {
-  background-color: var(--theme-bg, var(--bg-light, #E3F2FD));
-  color: var(--theme-text, var(--text-light-primary, #0D47A1));
+  background-color: var(--theme-bg, var(--bg-light, #FFFFFF));
+  color: var(--theme-text, var(--text-light-primary, #111827));
 }
 
 body {
@@ -397,4 +397,5 @@ html.dark .chart-empty {
   --color-button-ghost-active: color-mix(in srgb, var(--theme-p) 26%, transparent);
   --color-button-ghost-foreground: var(--theme-p);
 }
+
 

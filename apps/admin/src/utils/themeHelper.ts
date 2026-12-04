@@ -87,16 +87,16 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
     presetName: 'Sky Blue',
     light: {
       primary: '#2196F3',
-      bg: '#E3F2FD',
+      bg: '#FFFFFF',
       card: '#FFFFFF',
-      border: '#90CAF9',
-      textPrimary: '#0D47A1',
-      textSecondary: '#1565C0',
+      border: '#E5E7EB',
+      textPrimary: '#111827',
+      textSecondary: '#4B5563',
       accent: '#64B5F6',
       btn: '#2196F3',
       btnText: readableOn('#2196F3'),
       headerBg: '#FFFFFF',
-      sidebarBg: '#E3F2FD',
+      sidebarBg: '#FFFFFF',
     },
     dark: {
       primary: '#90CAF9',
@@ -427,7 +427,7 @@ function readableOn(hex: string): string {
   return luminance > 0.45 ? '#1A0C04' : '#FFFFFF'
 }
 
-export function generateShades(primaryHex: string, bgLightHex = '#E3F2FD', bgDarkHex = '#0D47A1') {
+export function generateShades(primaryHex: string, bgLightHex = '#FFFFFF', bgDarkHex = '#0D47A1') {
   return {
     '50': mix(primaryHex, bgLightHex, 0.9),
     '100': mix(primaryHex, bgLightHex, 0.8),
@@ -495,7 +495,7 @@ export function buildCustomConfig(
     const l = lightPartial as Partial<ThemeColors>
     const d = (bgLightOrDarkPartial as Partial<ThemeColors>) || {}
     const lp = l.primary || '#2196F3'
-    const lb = l.bg || '#E3F2FD'
+    const lb = l.bg || '#FFFFFF'
     const dp = d.primary || '#E69D62'
     const db = d.bg || '#120702'
 
@@ -873,5 +873,6 @@ export const applyTheme = (themeInput: string | ThemeConfig | any, persist = tru
   const isDark = root.classList.contains('dark')
   metaTheme.content = isDark ? D.bg : L.bg
 }
+
 
 

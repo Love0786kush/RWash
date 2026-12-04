@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useId, useState } from "react";
 import { Area, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -87,12 +87,15 @@ function ActiveDot({ cx: x, cy: y }: { cx?: number; cy?: number }) {
 export function RevenueChartCard({
   data = REVENUE_DATA,
   title = "Revenue",
+  currency = "$",
   className,
 }: {
   /** Twelve points, one per month; defaults to the demo year. */
   data?: RevenuePoint[];
   /** Headline label when no month is hovered. */
   title?: string;
+  /** Currency/prefix symbol shown in values. */
+  currency?: string;
   className?: string;
 } = {}) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
@@ -128,14 +131,14 @@ export function RevenueChartCard({
               key={activeIndex ?? "total"}
               className="animate-number-fade text-title-1-medium whitespace-nowrap text-text-primary tabular-nums"
             >
-              ${formatMoney(display)}
+              {formatMoney(display, currency)}
             </p>
             <Chip variant="bold" color={delta.color}>
               {delta.label}
             </Chip>
           </div>
           <p className="text-body-2-medium text-text-tertiary tabular-nums">
-            ${formatMoney(comparison)} {point ? "a year earlier" : "last year"}
+            {formatMoney(comparison, currency)} {point ? "a year earlier" : "last year"}
           </p>
         </div>
         <dl className="flex shrink-0 items-center gap-4 text-body-2-medium text-text-secondary">
@@ -172,7 +175,7 @@ export function RevenueChartCard({
               width={44}
               domain={[0, yMax * 1.1]}
               tickCount={4}
-              tickFormatter={formatK}
+              tickFormatter={(v) => formatK(Number(v), currency)}
               tickLine={false}
               axisLine={false}
               tick={{ fontSize: 12, fill: "var(--color-text-tertiary)" }}
@@ -224,3 +227,7 @@ export function RevenueChartCard({
     </section>
   );
 }
+
+
+
+

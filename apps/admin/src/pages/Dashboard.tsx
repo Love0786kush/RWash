@@ -225,7 +225,7 @@ export const Dashboard: React.FC = () => {
     )
   }
 
-  const chartTooltip = { backgroundColor: 'var(--theme-card, #FFFFFF)', color: 'var(--theme-text, #0D47A1)', borderRadius: '12px', border: '1px solid var(--theme-border, #90CAF9)' }
+  const chartTooltip = { backgroundColor: 'var(--theme-card, #FFFFFF)', color: 'var(--theme-text, #0D47A1)', borderRadius: '12px', border: '1px solid var(--theme-border, #E5E7EB)' }
 
   return (
     <div className="flex w-full flex-col gap-5 animate-fade-in">
@@ -236,7 +236,7 @@ export const Dashboard: React.FC = () => {
           <p className="mt-1 text-body-regular text-text-secondary">Realtime business metrics, bookings, and revenue from your shared RWash database.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="small" iconLeading={RiRefreshLine} onClick={() => fetchDashboardData(false, true)}>Refresh</Button>
+          <Button variant="secondary" size="small" leadingIcon={RiRefreshLine} onClick={() => fetchDashboardData(false, true)}>Refresh</Button>
           <Button variant="secondary" size="small" onClick={() => navigate('/reports')}>Reports</Button>
           <Button size="small" trailingIcon={RiArrowRightLine} onClick={() => navigate('/bookings')}>Manage bookings</Button>
         </div>
@@ -258,9 +258,9 @@ export const Dashboard: React.FC = () => {
             {noRevenueData ? <div className="chart-empty">No completed revenue in the last 6 months yet.</div> : (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={monthlyRevenue} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--theme-border, #90CAF9)" opacity={0.35} vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--theme-text2, #1565C0)' }} tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: 'var(--theme-text2, #1565C0)' }} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${v}`} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--theme-border, #E5E7EB)" opacity={0.35} vertical={false} />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--theme-text2, #4B5563)' }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: 'var(--theme-text2, #4B5563)' }} tickLine={false} axisLine={false} tickFormatter={(v) => `₹${v}`} />
                   <Tooltip formatter={(v: any) => [`₹${Number(v).toLocaleString('en-IN')}`, 'Revenue']} contentStyle={chartTooltip} />
                   <Line type="monotone" dataKey="Revenue" stroke="var(--theme-btn, #2196F3)" strokeWidth={3} dot={{ r: 3, fill: 'var(--theme-btn, #2196F3)' }} activeDot={{ r: 5 }} />
                 </LineChart>
@@ -313,9 +313,9 @@ export const Dashboard: React.FC = () => {
             {noBookingData ? <div className="chart-empty">No wash bookings in the last 6 months yet.</div> : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyBookings} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barCategoryGap="28%">
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--theme-border, #90CAF9)" opacity={0.35} vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--theme-text2, #1565C0)' }} tickLine={false} axisLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--theme-text2, #1565C0)' }} tickLine={false} axisLine={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--theme-border, #E5E7EB)" opacity={0.35} vertical={false} />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--theme-text2, #4B5563)' }} tickLine={false} axisLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--theme-text2, #4B5563)' }} tickLine={false} axisLine={false} />
                   <Tooltip cursor={{ fill: 'var(--theme-btn, #2196F3)', fillOpacity: 0.06 }} contentStyle={chartTooltip} />
                   <Bar dataKey="Bookings" fill="var(--theme-btn, #2196F3)" radius={[6, 6, 0, 0]} maxBarSize={42} />
                 </BarChart>
@@ -393,3 +393,4 @@ export const Dashboard: React.FC = () => {
     </div>
   )
 }
+
