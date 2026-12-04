@@ -3,12 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { bookingService } from '../../src/services/bookingService'
 
 // --- Mock supabase ---
-const mockOrder = vi.fn()
-const mockSelect = vi.fn()
-const mockEq = vi.fn()
-const mockUpdate = vi.fn()
-const mockDelete = vi.fn()
-const mockFrom = vi.fn()
+const { mockFrom } = vi.hoisted(() => ({ mockFrom: vi.fn() }))
 
 vi.mock('../../src/lib/supabase', () => ({
   supabase: { from: mockFrom },

@@ -1,42 +1,46 @@
-import React from 'react'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from "@/components/base/table/table";
+import { cx } from "@/utils/cx";
 
 interface DataTableProps<T> {
-  data: T[]
-  columns: { key: keyof T; label: string }[]
-  className?: string
+  data: T[];
+  columns: { key: keyof T; label: string }[];
+  className?: string;
 }
 
-export function DataTable<T>({ data, columns, className = '' }: DataTableProps<T>) {
+export function DataTable<T>({ data, columns, className }: DataTableProps<T>) {
   return (
-    <div className={`overflow-x-auto border border-gray-200 rounded-xl ${className}`}>
-      <table className="w-full text-left border-collapse">
-        <thead>
-          <tr>
+    <Table
+      aria-label="Data table"
+      selectionMode="none"
+      containerClassName={cx("rounded-xl border border-border-table", className)}
+    >
+      <TableHeader>
+        {columns.map((col, colIdx) => (
+          <TableColumn
+            key={String(col.key)}
+            id={String(col.key)}
+            isRowHeader={colIdx === 0}
+          >
+            {col.label}
+          </TableColumn>
+        ))}
+      </TableHeader>
+      <TableBody>
+        {data.map((row, rowIdx) => (
+          <TableRow key={rowIdx} id={String(rowIdx)}>
             {columns.map((col) => (
-              <th
-                key={String(col.key)}
-                className="px-4 py-3 text-label-sm font-medium text-gray-600 border-b border-gray-100 bg-gray-50"
-              >
-                {col.label}
-              </th>
+              <TableCell key={String(col.key)}>{String(row[col.key])}</TableCell>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((row, rowIdx) => (
-            <tr
-              key={rowIdx}
-              className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
-            >
-              {columns.map((col) => (
-                <td key={String(col.key)} className="px-4 py-3 text-body-sm text-gray-700">
-                  {String(row[col.key])}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
 }

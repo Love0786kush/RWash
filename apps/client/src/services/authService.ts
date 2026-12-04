@@ -2,6 +2,7 @@
 // Comprehensive Supabase Authentication Service (Google OAuth, Phone OTP, Email)
 import { supabase } from '../lib/supabase'
 import type { User } from '@supabase/supabase-js'
+import { checkRegistration, registrationConflictMessage } from './registrationService'
 
 export const authService = {
   // 1. Phone OTP (WhatsApp / SMS Login & Signup)
@@ -11,6 +12,10 @@ export const authService = {
       const formatted = clean.startsWith('91') && clean.length === 12
         ? `+${clean}`
         : `+91${clean.slice(-10)}`
+
+      const check = await checkRegistration(undefined, formatted)
+      const conflict = registrationConflictMessage(check)
+      if (conflict) return { error: conflict }
 
       const { error } = await supabase.auth.signInWithOtp({
         phone: formatted,
@@ -68,6 +73,9 @@ export const authService = {
   // 3. Email OTP Flow (Create Account / Passwordless)
   async sendEmailOtp(email: string): Promise<{ error: string | null }> {
     try {
+      const check = await checkRegistration(email)
+      const conflict = registrationConflictMessage(check)
+      if (conflict) return { error: conflict }
       const { error } = await supabase.auth.signInWithOtp({
         email: email.trim(),
         options: {
@@ -133,6 +141,9 @@ export const authService = {
 
   async signUpWithEmail(email: string, password: string, fullName: string, phone?: string): Promise<{ error: string | null }> {
     try {
+      const check = await checkRegistration(email, phone)
+      const conflict = registrationConflictMessage(check)
+      if (conflict) return { error: conflict }
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -205,7 +216,6 @@ export const authService = {
         email: email,
         phone_number: phone,
         avatar_url: avatarUrl,
-        role: 'Customer',
       }, { onConflict: 'id' })
 
       // 2. Upsert into public.customers
@@ -217,6 +227,7 @@ export const authService = {
         phone: phone,
         avatar_url: avatarUrl,
         status: 'Active',
+        first_login_source: 'website',
       }, { onConflict: 'user_id' })
     } catch (err) {
       console.warn('Silent sync error (handled):', err)

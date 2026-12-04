@@ -10,7 +10,7 @@ export const TermsConditions: React.FC = () => {
     const fetchSettings = async () => {
       try {
         const { data } = await supabase
-          .from('settings')
+          .from('public_settings')
           .select('business_name')
           .eq('id', 1)
           .single()

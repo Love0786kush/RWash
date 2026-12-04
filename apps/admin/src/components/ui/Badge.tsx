@@ -1,30 +1,27 @@
-import React from 'react'
+import type { FC, HTMLAttributes, ReactNode } from "react";
+import { Chip, type ChipColor } from "@/components/base/badges/chip";
+import { cx } from "@/utils/cx";
 
-interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
-  variant?: 'success' | 'warning' | 'danger' | 'brand' | 'gray'
-  children: React.ReactNode
+interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
+  variant?: "success" | "warning" | "danger" | "brand" | "gray";
+  children: ReactNode;
 }
 
-export const Badge: React.FC<BadgeProps> = ({
-  variant = 'gray',
-  className = '',
+const COLORS: Record<string, ChipColor> = {
+  success: "lime",
+  warning: "yellow",
+  danger: "rose",
+  brand: "blue",
+  gray: "neutral",
+};
+
+export const Badge: FC<BadgeProps> = ({
+  variant = "gray",
+  className,
   children,
   ...props
-}) => {
-  const variants = {
-    success: 'bg-success-light text-success-dark',
-    warning: 'bg-warning-light text-warning-dark',
-    danger: 'bg-danger-light text-danger-dark',
-    brand: 'bg-brand-50 text-brand-700',
-    gray: 'bg-gray-100 text-gray-600',
-  }
-
-  return (
-    <span
-      className={`badge inline-flex items-center px-2.5 py-0.5 rounded-pill text-label-sm font-medium ${variants[variant]} ${className}`}
-      {...props}
-    >
-      {children}
-    </span>
-  )
-}
+}) => (
+  <Chip {...props} variant="caption" color={COLORS[variant]} className={cx(className)}>
+    {children}
+  </Chip>
+);

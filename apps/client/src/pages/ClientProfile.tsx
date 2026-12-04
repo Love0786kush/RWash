@@ -30,7 +30,7 @@ export const ClientProfile: React.FC = () => {
       setPhone(customer.phone || '')
       setAddress(customer.address || '')
       setCity(customer.city || '')
-      setImageUrl(customer.image_url || '')
+      setImageUrl(customer.avatar_url || customer.image_url || '')
     } else if (user) {
       setName(user.user_metadata?.full_name || '')
     }
@@ -91,10 +91,17 @@ export const ClientProfile: React.FC = () => {
       if (publicUrl) {
         setImageUrl(publicUrl)
 
-        await supabase
+        const { error: profileError } = await supabase
           .from('profiles')
           .update({ avatar_url: publicUrl })
           .eq('id', user.id)
+        if (profileError) throw profileError
+
+        const { error: customerError } = await supabase
+          .from('customers')
+          .update({ avatar_url: publicUrl })
+          .eq('profile_id', user.id)
+        if (customerError) throw customerError
 
         await refreshProfile()
         showToast('Profile photo updated successfully!', 'success')
@@ -111,10 +118,17 @@ export const ClientProfile: React.FC = () => {
     if (!user) return
     try {
       setUploading(true)
-      await supabase
+      const { error: profileError } = await supabase
         .from('profiles')
         .update({ avatar_url: null })
         .eq('id', user.id)
+      if (profileError) throw profileError
+
+      const { error: customerError } = await supabase
+        .from('customers')
+        .update({ avatar_url: null })
+        .eq('profile_id', user.id)
+      if (customerError) throw customerError
 
       setImageUrl('')
       await refreshProfile()

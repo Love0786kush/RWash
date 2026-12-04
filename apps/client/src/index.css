@@ -3,6 +3,31 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  --theme-p: #8C471E;
+  --theme-bg: #FFF8F0;
+  --theme-card: #FFFFFF;
+  --theme-border: #E6CBB2;
+  --theme-text: #3D1E0B;
+  --theme-text2: #542E16;
+  --theme-accent: #A65D2E;
+  --theme-btn: #8C471E;
+  --theme-btn-text: #FFFFFF;
+  --theme-header-bg: #FFFFFF;
+  --theme-sidebar-bg: #FFF8F0;
+  --theme-on-primary: #FFFFFF;
+
+  --theme-dp: #E69D62;
+  --theme-dbg: #120702;
+  --theme-dcard: #210E04;
+  --theme-dborder: #52270D;
+  --theme-dtext: #FFF5EB;
+  --theme-dtext2: #E8C8AE;
+  --theme-daccent: #E69D62;
+  --theme-dbtn: #A65D2E;
+  --theme-dheader-bg: #210E04;
+  --theme-dsidebar-bg: #120702;
+  --theme-don-primary: #1A0C04;
+
   --bg-light: var(--theme-bg, #F8FAFC);
   --card-light: var(--theme-card, #FFFFFF);
   --border-light: var(--theme-border, #E2E8F0);
@@ -322,3 +347,13 @@ input, textarea, select { font-family: inherit; }
   animation: shimmerAnim 1.8s infinite;
   content: '';
 }
+
+.primary-action {
+  color: var(--theme-btn-text, #FFFFFF) !important;
+}
+
+@keyframes loading-bar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(400%); }
+}
+.animate-loading-bar { animation: loading-bar 1.1s ease-in-out infinite; }

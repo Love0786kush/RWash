@@ -1,8 +1,34 @@
 import React, { useEffect, useState, useRef } from 'react'
-import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { Menu, Car, Bell, Clock, CalendarDays, CheckCircle2, ShieldCheck, Sparkles, Sun, Moon, Volume2, ArrowRight } from 'lucide-react'
+import {
+  RiMenuLine,
+  RiNotification3Line,
+  RiGlobalLine,
+  RiSmartphoneLine,
+  RiVolumeUpLine,
+  RiCheckboxCircleLine,
+  RiCarLine,
+  RiArrowRightLine,
+  RiPulseLine,
+} from '@remixicon/react'
+import { cx } from '@/utils/cx'
+import { Avatar } from '@/components/base/avatar/avatar'
+import { Button } from '@/components/base/buttons/button'
+import { IconButton } from '@/components/base/buttons/icon-button'
+import { Counter } from '@/components/base/badges/counter'
+import { Chip, type ChipColor } from '@/components/base/badges/chip'
+import { SegmentedControl, SegmentedControlItem } from '@/components/base/segmented-control/segmented-control'
+import {
+  Dropdown,
+  DropdownTrigger,
+  DropdownPopover,
+  DropdownItem,
+  DropdownDivider,
+} from '@/components/base/dropdown/dropdown'
+import { Notification as BoardNotification } from '@/components/base/notification/notification'
 import { supabase } from '../lib/supabase'
+import { getAdminProfile, loadAdminProfile, subscribeAdminProfile, type AdminProfile } from '../lib/adminProfile'
+import { getSettings, patchSocialLinks } from '../lib/settingsCache'
 import { useToast } from '../context/ToastContext'
 import { playNewBookingAlertSound, requestNotificationPermission, triggerDesktopNotification } from '../utils/audioAlert'
 
@@ -31,72 +57,60 @@ interface LiveAlertItem {
 export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   const navigate = useNavigate()
   const { showToast } = useToast()
-  const [businessName, setBusinessName] = useState('RWash')
-  const [logoUrl, setLogoUrl] = useState<string | null>(null)
-  
-  // Notification States
-  const [notifications, setNotifications] = useState<NotificationItem[]>([])
-  const [dismissedAlerts, setDismissedAlerts] = useState<string[]>(() => 
-    JSON.parse(localStorage.getItem('dismissed-alerts') || '[]')
-  )
-  const [showDropdown, setShowDropdown] = useState(false)
-  const [liveAlert, setLiveAlert] = useState<LiveAlertItem | null>(null)
-  const processedAlertIds = useRef<Set<string>>(new Set())
-  const dropdownRef = useRef<HTMLDivElement>(null)
-  
-  // Theme Toggle state
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('theme') || 'light'
-  })
-  const [transitionTheme, setTransitionTheme] = useState<'light' | 'dark' | null>(null)
+  const [platform, setPlatform] = useState<'website' | 'app'>(() => (localStorage.getItem('rwash_admin_platform') as 'website' | 'app') || 'website')
 
-  useEffect(() => {
-    const syncTheme = () => {
-      const current = localStorage.getItem('theme') || 'light'
-      setTheme(current)
-      if (current === 'dark') {
-        document.documentElement.classList.add('dark')
-      } else {
-        document.documentElement.classList.remove('dark')
-      }
+  // Platform preference lives in the database so website and app stay in sync.
+  // One shared settings fetch also fills the header branding — no duplicate query.
+  const applySettings = (data: any) => {
+    if (!data) return
+    if (data.business_name) setBusinessName(data.business_name)
+    if (data.logo_url !== undefined) setLogoUrl(data.logo_url)
+    const saved = data.social_links?.active_platform
+    if (saved === 'website' || saved === 'app') {
+      localStorage.setItem('rwash_admin_platform', saved)
+      setPlatform(saved)
+      window.dispatchEvent(new CustomEvent('rwash:platform-change', { detail: saved }))
     }
-
-    syncTheme()
-    window.addEventListener('themeChange', syncTheme)
-    return () => window.removeEventListener('themeChange', syncTheme)
-  }, [])
-
-  const toggleTheme = () => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark'
-    setTheme(nextTheme)
-    localStorage.setItem('theme', nextTheme)
-    if (nextTheme === 'dark') {
-      document.documentElement.classList.add('dark')
-    } else {
-      document.documentElement.classList.remove('dark')
-    }
-    window.dispatchEvent(new Event('themeChange'))
   }
 
   useEffect(() => {
-    // Fetch initial business settings
-    const fetchSettings = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('settings')
-          .select('business_name, logo_url')
-          .eq('id', 1)
-          .single()
-        
-        if (data && !error) {
-          setBusinessName(data.business_name)
-          setLogoUrl(data.logo_url)
-        }
-      } catch (err) {
-        console.error('Settings fetch error:', err)
-      }
-    }
+    getSettings().then(applySettings).catch(() => {})
+    const onUpdated = (e: Event) => applySettings((e as CustomEvent).detail)
+    window.addEventListener('rwash:settings-updated', onUpdated)
+    return () => window.removeEventListener('rwash:settings-updated', onUpdated)
+  }, [])
 
+  const switchPlatform = async (next: 'website' | 'app') => {
+    if (next === platform) return
+    localStorage.setItem('rwash_admin_platform', next)
+    setPlatform(next)
+    window.dispatchEvent(new CustomEvent('rwash:platform-change', { detail: next }))
+    try {
+      await patchSocialLinks({ active_platform: next })
+    } catch {
+      // Keep the local switch usable even if DB write fails.
+    }
+    showToast(next === 'app' ? 'Editing Android App settings. Website stays unchanged.' : 'Editing Website settings. App stays unchanged.', 'info')
+  }
+  const [businessName, setBusinessName] = useState('RWash')
+  const [logoUrl, setLogoUrl] = useState<string | null>(null)
+
+  // Notification States
+  const [notifications, setNotifications] = useState<NotificationItem[]>([])
+  const [dismissedAlerts, setDismissedAlerts] = useState<string[]>(() =>
+    JSON.parse(localStorage.getItem('dismissed-alerts') || '[]')
+  )
+  const [showDropdown, setShowDropdown] = useState(false)
+  const [adminProfile, setAdminProfile] = useState<AdminProfile>(() => getAdminProfile())
+  const [liveAlert, setLiveAlert] = useState<LiveAlertItem | null>(null)
+  const processedAlertIds = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    loadAdminProfile().then(setAdminProfile).catch(() => {})
+    return subscribeAdminProfile(setAdminProfile)
+  }, [])
+
+  useEffect(() => {
     // Fetch initial notifications (Recent bookings & recent subscriptions)
     const fetchNotifications = async () => {
       try {
@@ -174,13 +188,9 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
       }
     }
 
-    fetchSettings()
     fetchNotifications()
 
-    // 7-second live polling interval
-    const pollInterval = setInterval(() => {
-      fetchNotifications()
-    }, 7000)
+    // Live updates come from the realtime channels below — no 7-second polling.
 
     // Realtime listeners for new bookings (inserts trigger sound, popup banner & desktop notification)
     const channel = supabase
@@ -285,19 +295,10 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
       })
       .subscribe()
 
-    // Click outside handler for notification dropdown
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setShowDropdown(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-
+    // The BoardUI Dropdown handles outside-press dismissal.
     return () => {
-      clearInterval(pollInterval)
       supabase.removeChannel(channel)
       supabase.removeChannel(broadcastChannel)
-      document.removeEventListener('mousedown', handleClickOutside)
     }
   }, [])
 
@@ -317,287 +318,260 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
     }
   }
 
+  const statusColor = (status?: string): ChipColor => {
+    if (status === 'Completed') return 'lime'
+    if (status === 'Confirmed') return 'cyan'
+    return 'yellow'
+  }
+
   return (
     <>
       {/* Browser Notification Permission Bar */}
       {notifPerm === 'default' && (
-        <div className="bg-gradient-to-r from-amber-600 via-amber-700 to-amber-600 text-white text-xs py-2 px-6 flex items-center justify-between shadow-md font-sans z-50 relative">
-          <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 animate-bounce text-amber-200" />
-            <span className="font-bold">Enable Desktop Notifications:</span> Get instant Windows pop-ups whenever a client books a wash slot!
+        <div className="relative z-50 flex flex-wrap items-center justify-between gap-2 bg-button-primary px-4 py-2 font-sans text-text-white shadow-xs sm:px-6">
+          <div className="flex items-center gap-2 text-body-2-regular">
+            <RiNotification3Line className="size-4 shrink-0 animate-bounce" aria-hidden />
+            <span>
+              <strong className="text-caption-1-semibold">Enable Desktop Notifications:</strong> Get instant Windows pop-ups whenever a client books a wash slot!
+            </span>
           </div>
-          <button
-            onClick={handleEnableNotif}
-            className="px-3 py-1 bg-white text-amber-950 font-black text-[10px] uppercase tracking-wider rounded-lg hover:bg-amber-100 transition-all cursor-pointer shadow-sm"
-          >
+          <Button size="xs" variant="secondary" onClick={handleEnableNotif} className="shrink-0">
             Allow Notifications
-          </button>
+          </Button>
         </div>
       )}
 
-      {/* Floating Live Realtime Booking Alert Card Banner */}
+      {/* Floating Live Realtime Booking Alert Banner */}
       {liveAlert && (
-        <div className="fixed top-20 right-6 z-50 max-w-md w-full bg-slate-900 text-white rounded-3xl p-5 shadow-2xl border border-amber-500/40 animate-slide-up space-y-3 font-sans">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-3 w-3 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
+        <div className="fixed inset-x-4 top-20 z-50 mx-auto max-w-md sm:inset-x-auto sm:end-6 sm:w-full sm:max-w-sm">
+          <BoardNotification
+            title={
+              <span className="flex flex-col gap-1">
+                <span className="flex items-center gap-2 text-caption-1-semibold uppercase tracking-widest text-text-tertiary">
+                  <RiPulseLine className="size-4 text-accent-500" aria-hidden />
+                  Live new booking received
+                </span>
+                <span className="text-title-3-semibold text-text-primary">{liveAlert.customerName}</span>
               </span>
-              <span className="text-[11px] font-black uppercase tracking-widest text-amber-400">
-                🚨 LIVE NEW BOOKING RECEIVED
-              </span>
-            </div>
-            <button
-              onClick={() => setLiveAlert(null)}
-              className="text-slate-400 hover:text-white text-xs font-bold px-2 py-1 rounded-lg bg-white/10 cursor-pointer"
-            >
-              ✕ Close
-            </button>
-          </div>
-
-          <div className="space-y-1">
-            <div className="text-base font-extrabold text-white flex items-center gap-2">
-              <Car className="h-5 w-5 text-amber-400" />
-              <span>{liveAlert.customerName}</span>
-            </div>
-            <p className="text-xs text-slate-300 font-medium">
-              Booked <strong className="text-amber-300">{liveAlert.serviceName}</strong> for{' '}
-              <strong>{liveAlert.bookingDate} at {liveAlert.bookingTime}</strong>
-            </p>
-          </div>
-
-          <div className="flex gap-2 pt-1">
-            <button
-              onClick={() => {
+            }
+            description={
+              <>
+                Booked <strong className="text-text-primary">{liveAlert.serviceName}</strong> for {liveAlert.bookingDate} at {liveAlert.bookingTime}
+              </>
+            }
+            icon={RiCarLine}
+            status="success"
+            actions={[{
+              label: 'View & Manage Booking',
+              variant: 'primary',
+              onClick: () => {
                 setLiveAlert(null)
                 navigate(`/bookings?highlightId=${liveAlert.id}`)
-              }}
-              className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-lg shadow-amber-500/20 flex items-center justify-center gap-1.5"
-            >
-              <span>View & Manage Booking</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
+              },
+            }]}
+            onDismiss={() => setLiveAlert(null)}
+          />
         </div>
       )}
 
-      <header className="sticky top-0 z-40 bg-[#FFF8F0]/90 dark:bg-[#120702]/90 backdrop-blur-md border-b border-[#E6CBB2] dark:border-[#52270D] px-4 md:px-6 py-3.5 transition-colors duration-300 font-sans shadow-xs">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          
-          {/* Left Section: Mobile Menu & Clean Page Title */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={onMenuClick}
-              className="p-2 rounded-xl text-[#8C471E] dark:text-[#E69D62] hover:bg-[#E6CBB2]/40 dark:hover:bg-[#210E04] transition-colors lg:hidden cursor-pointer"
+      <header className="sticky top-0 z-40 border-b border-separator-border bg-background-primary-default font-sans backdrop-blur-md" style={{ backgroundColor: 'var(--theme-header-bg, var(--theme-card))' }}>
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-3 py-3 sm:px-4 lg:px-6">
+          {/* Left Section: Mobile Menu & Page Title */}
+          <div className="flex min-w-0 items-center gap-3">
+            <IconButton
+              icon={RiMenuLine}
               aria-label="Open navigation menu"
-            >
-              <Menu className="h-5.5 w-5.5" />
-            </button>
-            <h1 className="text-base md:text-lg font-black text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight">
-              Admin Control Panel
-            </h1>
+              onClick={onMenuClick}
+              className="shrink-0 lg:hidden"
+            />
+            <h1 className="truncate text-title-2-medium text-text-primary">Admin Control Panel</h1>
           </div>
 
-          {/* Right Section: Theme Toggle, Notifications & Profile */}
-          <div className="flex items-center gap-2 md:gap-3">
-
-            {/* Theme Toggler */}
-            <button
-              onClick={toggleTheme}
-              className="p-2 rounded-xl text-[#8C471E] dark:text-[#E69D62] hover:bg-[#E6CBB2]/40 dark:hover:bg-[#210E04] border border-transparent hover:border-[#E6CBB2] dark:hover:border-[#52270D] transition-all focus:outline-none cursor-pointer"
-              aria-label="Toggle theme mode"
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          {/* Right Section: Platform Scope, Notifications & Profile */}
+          <div className="flex shrink-0 items-center gap-2 md:gap-3">
+            {/* Website / Android App scope switch */}
+            <SegmentedControl
+              aria-label="Settings apply to"
+              selectedKeys={[platform]}
+              onSelectionChange={(keys) => {
+                const next = Array.from(keys)[0]
+                if (next === 'website' || next === 'app') switchPlatform(next)
+              }}
             >
-              {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </button>
+              <SegmentedControlItem id="website" aria-label="Apply settings to website">
+                <RiGlobalLine className="size-4 shrink-0" aria-hidden />
+                <span className="hidden md:inline">Website</span>
+              </SegmentedControlItem>
+              <SegmentedControlItem id="app" aria-label="Apply settings to Android app">
+                <RiSmartphoneLine className="size-4 shrink-0" aria-hidden />
+                <span className="hidden md:inline">App</span>
+              </SegmentedControlItem>
+            </SegmentedControl>
 
             {/* Notification Bell Dropdown */}
-            <div className="relative" ref={dropdownRef}>
-              <button
-                onClick={() => setShowDropdown(!showDropdown)}
-                className="relative p-2 rounded-xl text-[#8C471E] dark:text-[#E69D62] hover:bg-[#E6CBB2]/40 dark:hover:bg-[#210E04] border border-transparent hover:border-[#E6CBB2] dark:hover:border-[#52270D] transition-all focus:outline-none cursor-pointer"
+            <Dropdown isOpen={showDropdown} onOpenChange={setShowDropdown}>
+              <DropdownTrigger
                 aria-label="View notifications"
-              >
-                <Bell className={`h-5 w-5 ${pendingBookingsCount > 0 ? 'text-[#8C471E] dark:text-[#E69D62] animate-bounce' : ''}`} />
-                {displayBadgeCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-rose-600 text-[10px] font-black text-white ring-2 ring-white dark:ring-[#120702] animate-pulse shadow-md">
-                    {displayBadgeCount}
-                  </span>
+                className={cx(
+                  'relative inline-flex size-9 shrink-0 items-center justify-center rounded-2lg',
+                  'border border-border-button-default bg-background-primary-default text-foreground-icon-primary shadow-xs',
+                  'outline-none transition-colors hover:bg-background-primary-hover hover:border-border-button-hover',
+                  'focus-visible:ring-2 focus-visible:ring-border-focus-ring',
                 )}
-              </button>
+              >
+                <RiNotification3Line
+                  className={cx('size-5', pendingBookingsCount > 0 && 'animate-bounce text-accent-500')}
+                  aria-hidden
+                />
+                {displayBadgeCount > 0 && (
+                  <Counter color="primary" className="absolute -end-1 -top-1 min-w-4 rounded-full ring-2 ring-background-primary-default">
+                    {displayBadgeCount}
+                  </Counter>
+                )}
+              </DropdownTrigger>
 
-              {showDropdown && (
-                <div className="absolute right-0 mt-3 w-84 sm:w-96 bg-white dark:bg-[#210E04] text-[#3D1E0B] dark:text-[#FFF5EB] border border-[#E6CBB2] dark:border-[#52270D] rounded-3xl shadow-2xl overflow-hidden z-55 animate-slide-up font-sans">
-                  {/* Header Bar */}
-                  <div className="px-5 py-3.5 bg-[#FDF0E6] dark:bg-[#2A1307] border-b border-[#E6CBB2] dark:border-[#52270D] flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-[#8C471E]/10 text-[#8C471E] dark:text-[#E69D62]">
-                        <Bell className="h-4 w-4 animate-bounce" />
-                      </div>
-                      <div>
-                        <h3 className="font-black text-xs text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight flex items-center gap-1.5">
-                          <span>Booking Alerts</span>
-                          {pendingBookingsCount > 0 && (
-                            <span className="text-[9px] font-black uppercase px-2 py-0.5 bg-rose-600 text-white rounded-full animate-pulse">
-                              {pendingBookingsCount} Pending
-                            </span>
-                          )}
-                        </h3>
-                        <p className="text-[10px] text-[#7A3B14] dark:text-[#E8C8AE] font-semibold">{notifications.length} Total Alerts</p>
-                      </div>
+              <DropdownPopover
+                aria-label="Booking alerts"
+                placement="bottom end"
+                offset={4}
+                crossOffset={0}
+                className="w-80 max-w-[calc(100vw-2rem)] sm:w-96"
+              >
+                {/* Header Bar */}
+                <div className="flex items-center justify-between gap-2 border-b border-separator-border bg-background-secondary-default px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-background-tertiary-default text-foreground-icon-primary">
+                      <RiNotification3Line className="size-4" aria-hidden />
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => {
-                          playNewBookingAlertSound()
-                          showToast('🔊 Live Sound Alert Tested!', 'info')
-                        }}
-                        className="text-[10px] font-black uppercase tracking-wider text-[#8C471E] dark:text-[#E69D62] hover:bg-[#8C471E]/10 px-2 py-1 rounded-lg border border-[#8C471E]/30 transition-all cursor-pointer flex items-center gap-1"
-                        title="Test Sound Alert"
-                      >
-                        <Volume2 className="h-3 w-3" />
-                        <span>Sound</span>
-                      </button>
-                      {activeNotifications.length > 0 && (
-                        <button
-                          onClick={() => {
-                            const allIds = notifications.map(item => item.id)
-                            setDismissedAlerts(allIds)
-                            localStorage.setItem('dismissed-alerts', JSON.stringify(allIds))
-                            showToast('All alerts cleared successfully', 'info')
-                          }}
-                          className="text-[10px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 px-2 py-1 rounded-lg border border-rose-500/20 transition-all cursor-pointer"
-                        >
-                          Clear
-                        </button>
-                      )}
+                    <div className="min-w-0">
+                      <h3 className="flex items-center gap-2 text-body-medium text-text-primary">
+                        Booking Alerts
+                        {pendingBookingsCount > 0 && (
+                          <Counter color="primary">{pendingBookingsCount} Pending</Counter>
+                        )}
+                      </h3>
+                      <p className="text-caption-1-regular text-text-tertiary">{notifications.length} Total Alerts</p>
                     </div>
                   </div>
 
-                  {/* List Container */}
-                  <div className="max-h-80 overflow-y-auto divide-y divide-[#E6CBB2]/40 dark:divide-[#52270D]/40">
-                    {activeNotifications.length === 0 ? (
-                      <div className="px-6 py-8 text-center space-y-2">
-                        <div className="w-12 h-12 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center mx-auto border border-emerald-500/20 shadow-inner">
-                          <CheckCircle2 className="h-6 w-6" />
-                        </div>
-                        <h4 className="text-xs font-black uppercase tracking-wider">All Detailing Clear!</h4>
-                        <p className="text-[11px] text-[#542E16] dark:text-[#E8C8AE] leading-relaxed max-w-xs mx-auto">
-                          No unread wash alerts. New client bookings will pop up here live!
-                        </p>
-                      </div>
-                    ) : (
-                      activeNotifications.map((n) => {
-                        return (
-                          <button
-                            key={n.id}
-                            onClick={() => {
-                              setShowDropdown(false)
-                              const updated = [...dismissedAlerts, n.id]
-                              setDismissedAlerts(updated)
-                              localStorage.setItem('dismissed-alerts', JSON.stringify(updated))
-                              if (n.type === 'booking') {
-                                navigate(`/bookings?highlightId=${n.id}`)
-                              } else {
-                                navigate(`/subscriptions`)
-                              }
-                            }}
-                            className="w-full text-left px-5 py-3.5 hover:bg-[#FFF8F0] dark:hover:bg-[#2A1307]/60 transition-all flex items-center gap-3.5 group cursor-pointer focus:outline-none bg-[#FFF8F0]/40 dark:bg-[#120702]/40 border-l-2 border-[#8C471E]"
-                          >
-                            <div className="h-9 w-9 rounded-2xl bg-[#8C471E]/10 text-[#8C471E] dark:text-[#E69D62] border border-[#E6CBB2] dark:border-[#52270D] flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
-                              <Car className="h-4.5 w-4.5" />
-                            </div>
-
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between text-xs mb-0.5">
-                                <span className="font-black text-[#3D1E0B] dark:text-[#FFF5EB] truncate flex items-center gap-1.5 group-hover:text-[#8C471E] transition-colors">
-                                  {n.customerName}
-                                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                                </span>
-                                <span className="text-[10px] text-[#7A3B14] dark:text-[#E8C8AE] font-semibold">{n.time}</span>
-                              </div>
-                              <p className="text-[11px] text-[#542E16] dark:text-[#E8C8AE] truncate font-medium">{n.detailName}</p>
-                              
-                              <div className="flex items-center gap-2 mt-1.5">
-                                <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md tracking-wider ${
-                                  n.status === 'Completed'
-                                    ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30'
-                                    : n.status === 'Confirmed'
-                                    ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30'
-                                    : 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/30'
-                                }`}>
-                                  {n.status || 'New Order'}
-                                </span>
-                              </div>
-                            </div>
-                          </button>
-                        )
-                      })
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      leadingIcon={RiVolumeUpLine}
+                      title="Test Sound Alert"
+                      onClick={() => {
+                        playNewBookingAlertSound()
+                        showToast('🔊 Live Sound Alert Tested!', 'info')
+                      }}
+                    >
+                      Sound
+                    </Button>
+                    {activeNotifications.length > 0 && (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="text-text-error-primary"
+                        onClick={() => {
+                          const allIds = notifications.map(item => item.id)
+                          setDismissedAlerts(allIds)
+                          localStorage.setItem('dismissed-alerts', JSON.stringify(allIds))
+                          showToast('All alerts cleared successfully', 'info')
+                        }}
+                      >
+                        Clear
+                      </Button>
                     )}
                   </div>
-
-                  {/* Footer Bar */}
-                  <div className="p-2.5 bg-[#FFF8F0] dark:bg-[#120702] border-t border-[#E6CBB2] dark:border-[#52270D] text-center">
-                    <button
-                      onClick={() => {
-                        setShowDropdown(false)
-                        navigate('/bookings')
-                      }}
-                      className="w-full py-2 bg-[#8C471E] text-white hover:bg-[#6D3412] font-extrabold text-[11px] uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-                    >
-                      <span>View All Bookings</span>
-                      <ArrowRight className="h-3.5 w-3.5 text-amber-200" />
-                    </button>
-                  </div>
                 </div>
-              )}
-            </div>
+
+                {/* List Container */}
+                <div className="max-h-80 divide-y divide-separator-border overflow-y-auto">
+                  {activeNotifications.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
+                      <div className="flex size-12 items-center justify-center rounded-2lg bg-notification-success-background text-notification-success-foreground">
+                        <RiCheckboxCircleLine className="size-6" aria-hidden />
+                      </div>
+                      <h4 className="text-body-medium text-text-primary">All Detailing Clear!</h4>
+                      <p className="max-w-xs text-body-2-regular text-text-tertiary">
+                        No unread wash alerts. New client bookings will pop up here live!
+                      </p>
+                    </div>
+                  ) : (
+                    activeNotifications.map((n) => (
+                      <DropdownItem
+                        key={n.id}
+                        className="gap-3 border-s-2 border-accent-500 px-4 py-3.5"
+                        onSelect={() => {
+                          setShowDropdown(false)
+                          const updated = [...dismissedAlerts, n.id]
+                          setDismissedAlerts(updated)
+                          localStorage.setItem('dismissed-alerts', JSON.stringify(updated))
+                          if (n.type === 'booking') {
+                            navigate(`/bookings?highlightId=${n.id}`)
+                          } else {
+                            navigate('/subscriptions')
+                          }
+                        }}
+                      >
+                        <div className="flex size-9 shrink-0 items-center justify-center rounded-2lg border border-border-button-default bg-background-tertiary-default text-foreground-icon-primary">
+                          <RiCarLine className="size-5" aria-hidden />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2 text-body-medium text-text-primary">
+                            <span className="flex min-w-0 items-center gap-2 truncate">
+                              <span className="truncate">{n.customerName}</span>
+                              <span className="size-2 shrink-0 animate-pulse rounded-full bg-accent-500" />
+                            </span>
+                            <span className="shrink-0 text-caption-1-regular text-text-tertiary" dir="auto">{n.time}</span>
+                          </div>
+                          <p className="truncate text-body-2-regular text-text-secondary">{n.detailName}</p>
+                          <div className="mt-1.5">
+                            <Chip variant="caption" color={statusColor(n.status)} className="uppercase">
+                              {n.status || 'New Order'}
+                            </Chip>
+                          </div>
+                        </div>
+                      </DropdownItem>
+                    ))
+                  )}
+                </div>
+
+                <DropdownDivider />
+
+                {/* Footer Bar */}
+                <div className="p-2.5">
+                  <Button
+                    variant="primary"
+                    size="small"
+                    trailingIcon={RiArrowRightLine}
+                    className="w-full"
+                    onClick={() => {
+                      setShowDropdown(false)
+                      navigate('/bookings')
+                    }}
+                  >
+                    View All Bookings
+                  </Button>
+                </div>
+              </DropdownPopover>
+            </Dropdown>
 
             {/* Profile Avatar Pill */}
-            <div className="flex items-center gap-2.5 pl-2 border-l border-[#E6CBB2] dark:border-[#52270D]">
-              <div className="w-8.5 h-8.5 rounded-xl bg-gradient-to-tr from-[#8C471E] to-[#6D3412] text-white flex items-center justify-center text-xs font-black shadow-sm ring-2 ring-[#E6CBB2] dark:ring-[#52270D]">
-                AD
-              </div>
-              <div className="hidden sm:flex flex-col text-left">
-                <span className="text-xs font-black text-[#3D1E0B] dark:text-[#FFF5EB] leading-none">
-                  Admin
-                </span>
-                <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold uppercase tracking-wider mt-0.5">
-                  ● Online
-                </span>
-              </div>
+            <div className="flex items-center gap-2.5 border-s border-separator-border ps-2">
+              <Avatar
+                size="sm"
+                src={adminProfile.avatar_url || undefined}
+                initials={(adminProfile.display_name || 'A').slice(0, 1).toUpperCase()}
+                alt="Admin"
+              />
+              <span className="hidden text-body-medium text-text-primary sm:inline">
+                {adminProfile.display_name || 'Admin'}
+              </span>
             </div>
-
           </div>
         </div>
-
-      {/* Full Screen Circular Theme Transition Overlay */}
-      {transitionTheme && createPortal(
-        <div 
-          className="fixed inset-0 w-screen h-screen z-[999999] pointer-events-none flex flex-col items-center justify-center animate-circle-expand"
-          style={{ 
-            backgroundColor: transitionTheme === 'dark' ? '#0C0C0C' : '#FFEED6',
-            color: transitionTheme === 'dark' ? '#FFEED6' : '#1A120B' 
-          }}
-        >
-          <div className="flex flex-col items-center gap-4 animate-pulse-glow">
-            <div className="w-20 h-20 rounded-full flex items-center justify-center shadow-2xl bg-white/10 backdrop-blur-md border border-white/20">
-              {transitionTheme === 'dark' ? (
-                <Moon className="h-10 w-10 text-amber-400" />
-              ) : (
-                <Sun className="h-10 w-10 text-amber-500" />
-              )}
-            </div>
-            <h2 className="text-xs font-black tracking-[0.25em] uppercase">
-              {transitionTheme === 'dark' ? 'Dark Mode On' : 'Light Mode On'}
-            </h2>
-          </div>
-        </div>,
-        document.body
-      )}
-    </header>
+      </header>
     </>
   )
 }

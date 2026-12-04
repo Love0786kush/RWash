@@ -1,4 +1,6 @@
 // apps/client/src/supabaseClient.ts
 // Canonical export of the configured Supabase client singleton
-export { supabase } from './lib/supabase'
+import { supabase } from './lib/supabase'
+
+export { supabase }
 export default supabase

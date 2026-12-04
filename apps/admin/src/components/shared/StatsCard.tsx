@@ -1,12 +1,19 @@
-import React from 'react'
+import type { ComponentType, ReactNode } from "react";
+import { RiInformationFill } from "@remixicon/react";
+import {
+  StatCards,
+  type Stat,
+} from "@/components/application/dashboard/stat-cards";
 
 interface StatsCardProps {
-  title: string
-  value: string | number
-  subtitle?: string
-  trend?: string
-  icon?: React.ReactNode
+  title: string;
+  value: string | number;
+  subtitle?: string;
+  trend?: string;
+  icon?: ReactNode;
 }
+
+type StatIcon = NonNullable<Stat["icon"]>;
 
 export function StatsCard({
   title,
@@ -15,21 +22,30 @@ export function StatsCard({
   trend,
   icon,
 }: StatsCardProps) {
-  return (
-    <div className="rwash-card p-6">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-label-sm text-gray-500">{title}</p>
-          <h3 className="text-h2 font-bold text-gray-900 mt-1">{value}</h3>
-          {subtitle && <p className="text-body-sm text-gray-400 mt-0.5">{subtitle}</p>}
-        </div>
-        {icon && <div className="text-gray-200">{icon}</div>}
-      </div>
-      {trend && (
-        <p className={`mt-2 text-label-sm ${trend.startsWith('-') ? 'text-danger' : 'text-success'}`}>
-          {trend}
-        </p>
-      )}
-    </div>
-  )
+  // The BoardUI stat card takes an icon component reference; keep the stub's
+  // ReactNode prop compatible by wrapping rendered nodes (or passing a ref).
+  const StatIcon: StatIcon =
+    typeof icon === "function"
+      ? (icon as StatIcon)
+      : icon
+        ? () => <>{icon}</>
+        : RiInformationFill;
+
+  const stats: Stat[] = [
+    {
+      icon: StatIcon,
+      label: title,
+      value: String(value),
+      delta: trend ?? "—",
+      deltaColor: !trend
+        ? "neutral"
+        : trend.startsWith("-")
+          ? "rose"
+          : "lime",
+      caption: subtitle ?? "",
+      tone: "blue",
+    },
+  ];
+
+  return <StatCards variant="footer" stats={stats} columns={1} />;
 }

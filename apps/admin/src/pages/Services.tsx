@@ -1,11 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Plus, Edit2, Trash2, Search, Upload, Wrench, Image as ImageIcon } from 'lucide-react'
+import {
+  RiAddLine,
+  RiBox3Line,
+  RiCloseLine,
+  RiDeleteBin6Line,
+  RiPencilLine,
+} from '@remixicon/react'
+import { Button } from '@/components/base/buttons/button'
+import { IconButton } from '@/components/base/buttons/icon-button'
+import { Input } from '@/components/base/input/input'
+import { Textarea } from '@/components/base/textarea/textarea'
+import { Select, SelectItem } from '@/components/base/select/select'
+import { SearchField } from '@/components/base/search-field/search-field'
+import { Chip } from '@/components/base/badges/chip'
+import { FileUpload } from '@/components/base/file-upload/file-upload'
+import { ProgressBar } from '@/components/base/progress/progress'
+import { cx } from '@/utils/cx'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Spinner, SkeletonLoader } from '../components/Spinner'
 import { compressImageWithStats } from '../utils/imageCompressor'
+import { removeStorageImage } from '../utils/storage'
 
 interface ServiceItem {
   id: string;
@@ -16,6 +33,8 @@ interface ServiceItem {
   image_url: string | null;
   created_at: string;
 }
+
+const UPLOAD_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'] as const
 
 export const Services: React.FC = () => {
   const [services, setServices] = useState<ServiceItem[]>([])
@@ -128,8 +147,7 @@ export const Services: React.FC = () => {
     setIsFormOpen(true)
   }
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
+  const handleFileUpload = async (file: File) => {
     if (!file) return
 
     const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
@@ -194,7 +212,6 @@ export const Services: React.FC = () => {
       setUploadProgress(null)
     } finally {
       setUploadingFile(false)
-      e.target.value = ''
     }
   }
 
@@ -298,19 +315,19 @@ export const Services: React.FC = () => {
       }
 
       // 2. Hard delete image from storage if present
-      if (serviceToDelete.image_url && serviceToDelete.image_url.includes('rwash-images')) {
-        try {
-          const parts = serviceToDelete.image_url.split('/rwash-images/')
-          if (parts[1]) {
-            const rawPath = parts[1].split('?')[0]
-            await supabase.storage.from('rwash-images').remove([decodeURIComponent(rawPath)])
-          }
-        } catch (stErr) {
-          console.warn('Storage image deletion note:', stErr)
-        }
+      let storageError = false
+      try {
+        await removeStorageImage(serviceToDelete.image_url)
+      } catch (stErr) {
+        storageError = true
+        console.warn('Service image cleanup failed:', stErr)
       }
 
-      showToast('Service permanently deleted from database & storage!', 'success')
+      if (storageError) {
+        showToast('Service deleted, but its image could not be removed from storage.', 'warning')
+      } else {
+        showToast('Service permanently deleted from database & storage!', 'success')
+      }
       setIsConfirmOpen(false)
       setServiceToDelete(null)
       fetchServices()
@@ -329,48 +346,45 @@ export const Services: React.FC = () => {
   })
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 animate-fade-in">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Services Catalog</h1>
-          <p className="text-slate-500 text-sm mt-0.5 font-medium">Manage details and pricing of car wash offerings.</p>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between animate-fade-in">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-title-1-semibold text-text-primary">Services Catalog</h1>
+          <p className="text-body-2-regular text-text-secondary">Manage details and pricing of car wash offerings.</p>
         </div>
-        <button
-          onClick={openAddModal}
-          className="flex items-center justify-center gap-2 px-5 py-3 bg-primary-600 hover:bg-primary-700 active:scale-[0.98] text-white font-semibold rounded-2xl transition-all shadow-md shadow-primary-600/15"
-        >
-          <Plus className="h-5 w-5" />
-          <span>Add Service</span>
-        </button>
+        <Button leadingIcon={RiAddLine} onClick={openAddModal}>Add Service</Button>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="relative flex-1">
-          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-            <Search className="h-4.5 w-4.5" />
-          </span>
-          <input
-            type="text"
-            placeholder="Search service name..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-750 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
-          />
-        </div>
+      <div className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs md:flex-row md:items-center md:justify-between">
+        <SearchField
+          aria-label="Search service name"
+          placeholder="Search service name..."
+          value={searchTerm}
+          onChange={setSearchTerm}
+          shape="rounded"
+          className="flex-1"
+        />
 
-        <div className="flex overflow-x-auto gap-1.5 pb-2 md:pb-0 scrollbar-none">
+        <div className="flex gap-1.5 overflow-x-auto pb-2 scrollbar-none md:pb-0">
           {categories.map((cat) => (
             <button
               key={cat}
+              type="button"
               onClick={() => setSelectedCategory(cat)}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition-all ${
-                selectedCategory === cat
-                  ? 'bg-primary-50 text-primary-700 border border-primary-100'
-                  : 'bg-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-750'
-              }`}
+              aria-pressed={selectedCategory === cat}
+              className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             >
-              {cat}
+              <Chip
+                variant="caption"
+                color="neutral"
+                className={cx(
+                  'transition-colors',
+                  selectedCategory === cat && 'bg-accent-100 text-accent-800',
+                )}
+              >
+                {cat}
+              </Chip>
             </button>
           ))}
         </div>
@@ -378,68 +392,72 @@ export const Services: React.FC = () => {
 
       {/* Services List Content */}
       {loading ? (
-        <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-xs">
+        <div
+          className="rounded-3xl border border-border-button-default bg-background-primary-default p-8 shadow-xs"
+          aria-busy="true"
+        >
           <SkeletonLoader rows={4} />
         </div>
       ) : filteredServices.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-slate-200 py-16 text-center shadow-xs">
-          <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 mx-auto mb-4 border border-slate-100">
-            <Wrench className="h-7 w-7" />
+        <div className="rounded-3xl border border-border-button-default bg-background-primary-default py-16 text-center shadow-xs">
+          <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-3xl border border-border-button-default bg-background-secondary-default text-foreground-icon-tertiary">
+            <RiBox3Line className="size-7" aria-hidden />
           </div>
-          <h3 className="text-lg font-bold text-slate-800">No Services</h3>
-          <p className="text-slate-400 text-sm mt-1 max-w-xs mx-auto">Create catalog items to populate records.</p>
+          <h3 className="text-title-3-semibold text-text-primary">No Services</h3>
+          <p className="mx-auto mt-1 max-w-xs text-body-2-regular text-text-tertiary">Create catalog items to populate records.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filteredServices.map((service) => (
             <div
               key={service.id}
-              className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col"
+              className="flex flex-col overflow-hidden rounded-3xl border border-border-button-default bg-background-primary-default shadow-xs transition-shadow hover:shadow-md"
             >
-              <div className="h-44 bg-slate-100 relative overflow-hidden flex items-center justify-center border-b border-slate-100">
+              <div className="relative flex h-44 items-center justify-center overflow-hidden border-b border-separator-border bg-background-secondary-default">
                 {service.image_url ? (
                   <img
                     src={service.image_url}
                     alt={service.name}
-                    className="w-full h-full object-cover"
+                    className="size-full object-cover"
                   />
                 ) : (
-                  <div className="flex flex-col items-center justify-center text-slate-400">
-                    <Wrench className="h-10 w-10 stroke-1 mb-1" />
-                    <span className="text-[10px] font-bold uppercase tracking-wider">No Image</span>
+                  <div className="flex flex-col items-center justify-center text-foreground-icon-tertiary">
+                    <RiBox3Line className="size-10" aria-hidden />
+                    <span className="text-caption-1-semibold uppercase">No Image</span>
                   </div>
                 )}
-                <span className="absolute top-3 left-3 bg-slate-900/60 backdrop-blur-xs text-white text-[10px] font-bold px-2.5 py-1 rounded-full border border-white/10">
+                <Chip variant="caption" color="soft" className="absolute start-3 top-3">
                   {service.category || 'Basic'}
-                </span>
+                </Chip>
               </div>
 
-              <div className="p-5 flex-1 flex flex-col justify-between">
-                <div>
-                  <h3 className="text-lg font-bold text-slate-800 truncate mb-1">{service.name}</h3>
-                  <p className="text-slate-500 text-xs leading-relaxed line-clamp-2 h-9 mb-4">
+              <div className="flex flex-1 flex-col justify-between p-5">
+                <div className="flex flex-col gap-1">
+                  <h3 className="truncate text-title-3-semibold text-text-primary">{service.name}</h3>
+                  <p className="line-clamp-2 h-9 text-body-2-regular text-text-secondary">
                     {service.description || 'No description provided.'}
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                  <span className="text-2xl font-black text-primary-600">
+                <div className="flex items-center justify-between border-t border-separator-border pt-4">
+                  <span className="text-title-1-semibold text-accent-600">
                     ₹{parseFloat(service.price.toString()).toFixed(2)}
                   </span>
 
                   <div className="flex gap-1.5">
-                    <button
+                    <IconButton
+                      icon={RiPencilLine}
+                      size="small"
+                      aria-label={`Edit ${service.name}`}
                       onClick={() => openEditModal(service)}
-                      className="p-2 text-slate-500 hover:text-primary-600 hover:bg-primary-50 rounded-xl transition-colors border border-transparent hover:border-primary-100"
-                    >
-                      <Edit2 className="h-4.5 w-4.5" />
-                    </button>
-                    <button
+                    />
+                    <IconButton
+                      icon={RiDeleteBin6Line}
+                      size="small"
+                      aria-label={`Delete ${service.name}`}
                       onClick={() => triggerDelete(service)}
-                      className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors border border-transparent hover:border-rose-100"
-                    >
-                      <Trash2 className="h-4.5 w-4.5" />
-                    </button>
+                      className="text-text-error-primary"
+                    />
                   </div>
                 </div>
               </div>
@@ -454,165 +472,113 @@ export const Services: React.FC = () => {
         onClose={() => setIsFormOpen(false)}
         title={currentService ? 'Edit Service' : 'Add New Service'}
       >
-        <form onSubmit={handleFormSubmit} className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="col-span-2">
-              <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">
-                Service Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Deluxe Wash"
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
-              />
-            </div>
+        <form onSubmit={handleFormSubmit} className="flex flex-col gap-5">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Input
+              className="md:col-span-2"
+              label="Service Name"
+              isRequired
+              value={name}
+              onChange={setName}
+              placeholder="e.g. Deluxe Wash"
+            />
 
-            <div>
-              <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">
-                Price (₹) *
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                required
-                min="0"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="e.g. 29.99"
-                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-855 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
-              />
-            </div>
+            <Input
+              label="Price (₹)"
+              type="number"
+              isRequired
+              value={price}
+              onChange={setPrice}
+              placeholder="e.g. 29.99"
+            />
 
-            <div>
-              <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">
-                Category
-              </label>
+            <div className="flex flex-col gap-1">
               {dbCategories.length > 0 ? (
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
+                <Select
+                  label="Category"
+                  selectedKey={category || undefined}
+                  onSelectionChange={(key) => setCategory(String(key ?? ''))}
+                  className="w-full"
+                  triggerClassName="w-full"
                 >
                   {dbCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
+                    <SelectItem id={cat} key={cat} textValue={cat}>{cat}</SelectItem>
                   ))}
-                </select>
+                </Select>
               ) : (
-                <input
-                  type="text"
+                <Input
+                  label="Category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  onChange={setCategory}
                   placeholder="e.g. Basic, Premium…"
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
                 />
               )}
-              <p className="text-[10px] text-slate-400 mt-1">Manage categories from the Categories page in the sidebar.</p>
+              <p className="text-caption-1-regular text-text-tertiary">Manage categories from the Categories page in the sidebar.</p>
             </div>
           </div>
 
-          <div>
-            <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">
-              Description
-            </label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Provide detail overview..."
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
-            />
-          </div>
+          <Textarea
+            label="Description"
+            rows={3}
+            value={description}
+            onChange={setDescription}
+            placeholder="Provide detail overview..."
+          />
 
-          <div>
-            <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">
-              Detailing Features (One per line - Press Enter for next)
-            </label>
-            <textarea
-              rows={3}
-              value={features}
-              onChange={(e) => setFeatures(e.target.value)}
-              placeholder="e.g.&#10;Hand washed with eco shampoo&#10;Interior vacuumed&#10;Tire shine applied"
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
-            />
-          </div>
+          <Textarea
+            label="Detailing Features (One per line - Press Enter for next)"
+            rows={3}
+            value={features}
+            onChange={setFeatures}
+            placeholder={'e.g.\nHand washed with eco shampoo\nInterior vacuumed\nTire shine applied'}
+          />
 
           {/* Image Upload with Compression & Progress Bar */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">
-              Service Image (JPEG, PNG, WEBP)
-            </label>
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl cursor-pointer text-xs font-bold text-slate-750 transition-colors">
-                  <Upload className="h-4 w-4" />
-                  <span>{uploadingFile ? 'Uploading & Compressing...' : 'Upload Image File'}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFileUpload}
-                    className="hidden"
-                    disabled={uploadingFile}
-                  />
-                </label>
-                {uploadingFile && <Spinner size="small" />}
+          <div className="flex flex-col gap-3">
+            <p className="text-body-medium text-text-primary">Service Image (JPEG, PNG, WEBP)</p>
+            <FileUpload
+              allowedExtensions={UPLOAD_EXTENSIONS}
+              maxBytes={50 * 1024 * 1024}
+              onUploadComplete={handleFileUpload}
+            />
+            {uploadingFile && <Spinner size="small" />}
+
+            {/* Progress Bar Indicator */}
+            {uploadProgress !== null && (
+              <ProgressBar
+                label="Compressing & uploading image"
+                value={uploadProgress}
+                size="sm"
+              />
+            )}
+
+            {/* Preview with Replace/Delete Option */}
+            {imageUrl && (
+              <div className="relative flex h-36 w-full items-center justify-center overflow-hidden rounded-2lg border border-border-button-default bg-background-secondary-default">
+                <img
+                  src={imageUrl}
+                  alt="Service Preview"
+                  className="size-full object-cover"
+                />
+                <IconButton
+                  icon={RiCloseLine}
+                  size="small"
+                  aria-label="Delete image"
+                  onClick={removeServiceImage}
+                  className="absolute end-2 top-2 bg-background-primary-default"
+                />
               </div>
-
-              {/* Progress Bar Indicator */}
-              {uploadProgress !== null && (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-550">
-                    <span>Compressing & uploading image</span>
-                    <span>{uploadProgress}%</span>
-                  </div>
-                  <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-primary-600 h-full rounded-full transition-all duration-300"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Preview with Replace/Delete Option */}
-              {imageUrl && (
-                <div className="relative h-36 w-full rounded-xl overflow-hidden bg-slate-50 border border-slate-200 flex items-center justify-center">
-                  <img
-                    src={imageUrl}
-                    alt="Service Preview"
-                    className="h-full w-full object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={removeServiceImage}
-                    className="absolute top-2 right-2 bg-slate-900/60 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-1 rounded-lg hover:bg-slate-900 transition-colors"
-                  >
-                    Delete Image
-                  </button>
-                </div>
-              )}
-            </div>
+            )}
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setIsFormOpen(false)}
-              className="px-5 py-2.5 text-sm font-semibold text-slate-600 hover:text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors"
-            >
-              Cancel
-            </button>
-            <button
+          <div className="flex justify-end gap-3 border-t border-separator-border pt-3">
+            <Button variant="secondary" onClick={() => setIsFormOpen(false)}>Cancel</Button>
+            <Button
               type="submit"
               disabled={submitting || uploadingFile}
-              className="px-5 py-2.5 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 active:scale-[0.98] rounded-xl transition-all shadow-md shadow-primary-600/10 flex items-center gap-1.5"
             >
               {submitting ? 'Saving...' : 'Save Service'}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>

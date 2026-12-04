@@ -1,13 +1,34 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import { CalendarDays, Search, Clock, User, Car, Check, Eye, ChevronLeft, ChevronRight, UserCheck, CheckSquare, Bell, FileText, CreditCard } from 'lucide-react'
+import {
+  RiCalendarLine,
+  RiSearchLine,
+  RiCheckboxCircleFill,
+  RiUserLine,
+  RiFileTextLine,
+} from '@remixicon/react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
-import { SkeletonLoader } from '../components/Spinner'
 import { Modal } from '../components/Modal'
+import { Button } from '@/components/base/buttons/button'
+import { IconButton } from '@/components/base/buttons/icon-button'
+import { Chip, type ChipColor } from '@/components/base/badges/chip'
+import { SearchField } from '@/components/base/search-field/search-field'
+import { Pagination } from '@/components/base/pagination/pagination'
+import { Skeleton } from '@/components/base/skeleton/skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from '@/components/base/table/table'
+import { cx } from '@/utils/cx'
 import { playNewBookingAlertSound, requestNotificationPermission, triggerDesktopNotification } from '../utils/audioAlert'
 import { downloadInvoicePDF, InvoiceData } from '../utils/invoiceGenerator'
 import { sendBookingConfirmationEmail, sendBookingStatusUpdateEmail } from '../utils/emailService'
+import { notificationService } from '../services/notificationService'
 
 interface Customer {
   name: string;
@@ -27,6 +48,7 @@ interface Booking {
   booking_date: string;
   booking_time: string;
   status: 'Pending' | 'Confirmed' | 'Assigned' | 'Completed' | 'Cancelled';
+  booking_source?: 'app' | 'website';
   notes: string | null;
   created_at: string;
   customers: Customer | null;
@@ -36,6 +58,14 @@ interface Booking {
   address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+}
+
+const STATUS_CHIP_COLORS: Record<Booking['status'], ChipColor> = {
+  Pending: 'yellow',
+  Confirmed: 'purple',
+  Assigned: 'blue',
+  Completed: 'lime',
+  Cancelled: 'rose',
 }
 
 export const Bookings: React.FC = () => {
@@ -66,12 +96,12 @@ export const Bookings: React.FC = () => {
         .from('bookings')
         .select(`
           *,
-          customers!left (
+          customers!bookings_customer_id_fk (
             name,
             email,
             phone
           ),
-          services!left (
+          services!bookings_service_id_fk (
             name,
             price,
             category
@@ -82,13 +112,30 @@ export const Bookings: React.FC = () => {
         query = query.eq('status', selectedStatus)
       }
 
-      const { data, count, error } = await query
-        .order('created_at', { ascending: false })
-        .range(from, to)
+      const ordered = query.order('created_at', { ascending: false })
+      const term = searchTerm.trim().toLowerCase()
 
-      if (error) throw error
-      setBookings((data as unknown as Booking[]) || [])
-      setTotalCount(count || 0)
+      if (term) {
+        const { data, error } = await ordered
+        if (error) throw error
+        const matches = ((data as unknown as Booking[]) || []).filter((b) => {
+          const customerName = b.customers?.name || ''
+          const vehicleType = b.vehicle_type || ''
+          const serviceName = b.services?.name || ''
+          return (
+            customerName.toLowerCase().includes(term) ||
+            vehicleType.toLowerCase().includes(term) ||
+            serviceName.toLowerCase().includes(term)
+          )
+        })
+        setBookings(matches.slice(from, to + 1))
+        setTotalCount(matches.length)
+      } else {
+        const { data, count, error } = await ordered.range(from, to)
+        if (error) throw error
+        setBookings((data as unknown as Booking[]) || [])
+        setTotalCount(count || 0)
+      }
     } catch (err: any) {
       showToast('Error fetching bookings: ' + err.message, 'error')
     } finally {
@@ -98,7 +145,11 @@ export const Bookings: React.FC = () => {
 
   useEffect(() => {
     fetchBookings()
-  }, [currentPage, selectedStatus])
+  }, [currentPage, selectedStatus, searchTerm])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchTerm, selectedStatus])
 
   // Setup Realtime Sync & Audio Alerts (no polling — realtime handles updates)
   useEffect(() => {
@@ -114,7 +165,7 @@ export const Bookings: React.FC = () => {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [currentPage, selectedStatus])
+  }, [currentPage, selectedStatus, searchTerm])
 
   // Route highlight handler
   const location = useLocation()
@@ -128,12 +179,12 @@ export const Bookings: React.FC = () => {
             .from('bookings')
             .select(`
               *,
-              customers!left (
+              customers!bookings_customer_id_fk (
                 name,
                 email,
                 phone
               ),
-              services!left (
+              services!bookings_service_id_fk (
                 name,
                 price,
                 category
@@ -170,6 +221,23 @@ export const Bookings: React.FC = () => {
           .select('id, booking_date, booking_time, vehicle_type, customer_id, customers(name, email), services(name)')
           .eq('id', id)
           .single()
+
+        // Push FCM to the customer for every status change.
+        try {
+          const { data: customerRow } = await supabase
+            .from('customers').select('user_id').eq('id', bookingDetail?.customer_id).maybeSingle()
+          if (customerRow?.user_id) {
+            await notificationService.sendNotification({
+              type: 'user',
+              userId: customerRow.user_id,
+              title: `Booking ${newStatus}`,
+              body: `Your ${(bookingDetail?.services as any)?.name || 'wash'} booking for ${bookingDetail?.booking_date} at ${bookingDetail?.booking_time} is now ${newStatus}.`,
+              deepLink: '/bookings',
+            })
+          }
+        } catch (pushErr) {
+          console.warn('Booking status push failed:', pushErr)
+        }
 
         if (bookingDetail && bookingDetail.customer_id) {
           await supabase.from('notifications').insert({
@@ -226,263 +294,255 @@ export const Bookings: React.FC = () => {
 
   const totalPages = Math.ceil(totalCount / ITEMS_PER_PAGE)
 
-  const getStatusBadge = (status: Booking['status']) => {
-    const badges = {
-      Pending: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-      Confirmed: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
-      Assigned: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
-      Completed: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-      Cancelled: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
-    }
+  const getStatusBadge = (status: Booking['status']) => (
+    <Chip variant="caption" color={STATUS_CHIP_COLORS[status] || 'yellow'}>
+      {status}
+    </Chip>
+  )
 
-    return (
-      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border ${badges[status] || badges.Pending}`}>
-        {status}
-      </span>
-    )
+  const selectStatus = (status: string) => {
+    setSelectedStatus(status)
+    setCurrentPage(1)
   }
 
   return (
-    <div className="space-y-6 font-sans">
+    <div className="flex w-full flex-col gap-6">
       {/* Page Header */}
-      <div>
-        <h1 className="text-2xl font-black text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight">Wash Bookings</h1>
-        <p className="text-[#542E16] dark:text-[#E8C8AE] text-sm mt-0.5 font-semibold">Track, schedule, and update status of client wash orders.</p>
+      <div className="flex flex-col gap-0.5">
+        <h1 className="text-title-1-semibold text-text-primary">Wash Bookings</h1>
+        <p className="text-body-regular text-text-secondary">Track, schedule, and update status of client wash orders.</p>
       </div>
 
       {/* Search and Filters */}
-      <div className="bg-white dark:bg-[#210E04] p-4 rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 animate-fade-in transition-colors">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8C471E] dark:text-[#E69D62]" />
-          <input
-            type="text"
-            placeholder="Search by customer name, vehicle, or service..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-[#3D1E0B] dark:text-[#FFF5EB] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8C471E] font-medium transition-all"
-          />
-        </div>
+      <div className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+        <SearchField
+          aria-label="Search bookings"
+          placeholder="Search by customer name, vehicle, or service..."
+          value={searchTerm}
+          onChange={setSearchTerm}
+          shape="rounded"
+          className="w-full flex-1"
+        />
 
         {/* Status filters */}
-        <div className="flex overflow-x-auto gap-1.5 pb-2 lg:pb-0 scrollbar-none">
-          {statusOptions.map((status) => (
-            <button
-              key={status}
-              onClick={() => {
-                setSelectedStatus(status)
-                setCurrentPage(1)
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                selectedStatus === status
-                  ? 'bg-[#8C471E] dark:bg-[#A65D2E] text-white shadow-xs'
-                  : 'bg-[#FFF8F0] dark:bg-[#120702] text-[#542E16] dark:text-[#E8C8AE] border border-[#E6CBB2] dark:border-[#52270D] hover:bg-[#E6CBB2]/40 dark:hover:bg-[#2A1307]'
-              }`}
-            >
-              {status}
-            </button>
-          ))}
+        <div className="flex flex-col gap-2 lg:w-auto">
+          <span className="text-caption-1-semibold uppercase tracking-wider text-text-tertiary">Status</span>
+          <div className="flex gap-1.5 overflow-x-auto">
+            {statusOptions.map((status) => (
+              <Chip
+                key={status}
+                variant="caption"
+                color={selectedStatus === status ? 'orange' : 'soft'}
+                role="button"
+                tabIndex={0}
+                aria-pressed={selectedStatus === status}
+                onClick={() => selectStatus(status)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    selectStatus(status)
+                  }
+                }}
+                className={cx(
+                  'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring',
+                  selectedStatus === status && 'shadow-xs',
+                )}
+              >
+                {status}
+              </Chip>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Main Table Content */}
       {loading ? (
-        <div className="bg-white dark:bg-[#210E04] p-8 rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] shadow-xs">
-          <SkeletonLoader rows={6} />
+        <div className="rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs">
+          <div className="flex flex-col gap-3">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="flex items-center justify-between gap-4 border-b border-separator-border py-3">
+                <Skeleton shape="text" className="h-4 w-1/5" />
+                <Skeleton shape="text" className="h-4 w-1/6" />
+                <Skeleton shape="text" className="h-4 w-1/6" />
+                <Skeleton shape="text" className="h-4 w-1/4" />
+                <Skeleton shape="text" className="h-4 w-1/6" />
+              </div>
+            ))}
+          </div>
         </div>
       ) : filteredBookings.length === 0 ? (
-        <div className="bg-white dark:bg-[#210E04] rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] py-16 text-center shadow-xs">
-          <div className="w-16 h-16 bg-[#FFF8F0] dark:bg-[#120702] rounded-2xl flex items-center justify-center text-[#8C471E] dark:text-[#E69D62] mx-auto mb-4 border border-[#E6CBB2] dark:border-[#52270D]">
-            <CalendarDays className="h-7 w-7" />
+        <div className="rounded-3xl border border-border-button-default bg-background-primary-default py-16 text-center shadow-xs">
+          <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-3xl border border-border-button-default bg-background-secondary-default text-foreground-icon-primary">
+            <RiCalendarLine className="size-7" aria-hidden />
           </div>
-          <h3 className="text-lg font-bold text-[#3D1E0B] dark:text-[#FFF5EB]">No Bookings Found</h3>
-          <p className="text-[#542E16] dark:text-[#E8C8AE] text-sm mt-1 max-w-xs mx-auto">
+          <h3 className="text-title-3-semibold text-text-primary">No Bookings Found</h3>
+          <p className="mx-auto mt-1 max-w-xs text-body-regular text-text-secondary">
             There are no booking entries matching the current filter.
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="bg-white dark:bg-[#210E04] rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] shadow-xs overflow-hidden transition-colors">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-[#FDF0E6] dark:bg-[#2A1307] border-b border-[#E6CBB2] dark:border-[#52270D] text-[#8C471E] dark:text-[#E69D62] text-xs font-black uppercase tracking-wider">
-                    <th className="px-6 py-4">Customer Name</th>
-                    <th className="px-6 py-4">Vehicle Type</th>
-                    <th className="px-6 py-4">Requested Service</th>
-                    <th className="px-6 py-4">Date & Time</th>
-                    <th className="px-6 py-4">Payment & Deposit</th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E6CBB2]/40 dark:divide-[#52270D]/40 text-xs text-[#3D1E0B] dark:text-[#FFF5EB]">
-                  {filteredBookings.map((booking) => {
-                    const custName = booking.customers?.name || 'Walk-in Customer'
-                    const servName = booking.services?.name || 'Custom Wash'
-                    const servPrice = booking.services?.price ? `₹${parseFloat(booking.services.price.toString()).toFixed(2)}` : '-'
+        <div className="flex flex-col gap-4">
+          <div className="overflow-hidden rounded-3xl border border-border-table bg-background-primary-default shadow-xs">
+            <Table aria-label="Wash bookings" size="sm" selectionMode="none" className="min-w-[960px]">
+              <TableHeader>
+                <TableColumn id="customer" isRowHeader>Customer Name</TableColumn>
+                <TableColumn id="source">Source</TableColumn>
+                <TableColumn id="vehicle">Vehicle Type</TableColumn>
+                <TableColumn id="service">Requested Service</TableColumn>
+                <TableColumn id="date">Date &amp; Time</TableColumn>
+                <TableColumn id="payment">Payment &amp; Deposit</TableColumn>
+                <TableColumn id="status">Status</TableColumn>
+                <TableColumn id="actions" className="text-end">Actions</TableColumn>
+              </TableHeader>
+              <TableBody>
+                {filteredBookings.map((booking) => {
+                  const custName = booking.customers?.name || 'Walk-in Customer'
+                  const servName = booking.services?.name || 'Custom Wash'
+                  const servPrice = booking.services?.price ? `₹${parseFloat(booking.services.price.toString()).toFixed(2)}` : '-'
 
-                    return (
-                      <tr key={booking.id} className="hover:bg-[#FFF8F0]/80 dark:hover:bg-[#2A1307]/60 transition-colors">
-                        <td className="px-6 py-4 font-black text-[#3D1E0B] dark:text-[#FFF5EB]">{custName}</td>
-                        <td className="px-6 py-4 font-semibold text-[#542E16] dark:text-[#E8C8AE]">
-                          {booking.vehicle_type}
-                        </td>
-                        <td className="px-6 py-4">
-                          <div>
-                            <p className="font-bold text-[#3D1E0B] dark:text-[#FFF5EB]">{servName}</p>
-                            <p className="text-xs text-[#8C471E] dark:text-[#E69D62] font-black mt-0.5">{servPrice}</p>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="flex flex-col">
-                            <span className="font-bold text-[#3D1E0B] dark:text-[#FFF5EB]">{booking.booking_date}</span>
-                            <span className="text-xs text-[#542E16] dark:text-[#E8C8AE] font-semibold mt-0.5 inline-flex items-center gap-1">
-                              <Clock className="h-3 w-3 text-[#8C471E] dark:text-[#E69D62]" />
-                              {booking.booking_time}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          {(() => {
-                            const notesStr = booking.notes || ''
-                            const isPayOnService = notesStr.includes('Pay on Service')
-                            const paidMatch = notesStr.match(/Paid Today:\s*₹(\d+)/)
-                            const dueMatch = notesStr.match(/Due at Doorstep:\s*₹(\d+)/)
-                            const utrMatch = notesStr.match(/UTR:\s*([A-Za-z0-9]+)/)
+                  return (
+                    <TableRow key={booking.id} id={booking.id} className="hover:bg-background-secondary-hover">
+                      <TableCell className="text-body-medium text-text-primary">{custName}</TableCell>
+                      <TableCell>
+                        <Chip variant="caption" color={booking.booking_source === 'app' ? 'lime' : 'neutral'}>
+                          {booking.booking_source === 'app' ? 'App' : 'Website'}
+                        </Chip>
+                      </TableCell>
+                      <TableCell className="text-body-medium text-text-secondary">
+                        {booking.vehicle_type}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-body-medium text-text-primary">{servName}</span>
+                          <span className="text-body-2-medium tabular-nums text-text-secondary">{servPrice}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="whitespace-nowrap text-body-medium text-text-primary">{booking.booking_date}</span>
+                          <span className="inline-flex items-center gap-1 text-body-2-medium text-text-secondary">
+                            <RiCalendarLine className="size-3 text-foreground-icon-secondary" aria-hidden />
+                            {booking.booking_time}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {(() => {
+                          const notesStr = booking.notes || ''
+                          const isPayOnService = notesStr.includes('Pay on Service')
+                          const paidMatch = notesStr.match(/Paid Today:\s*₹(\d+)/)
+                          const dueMatch = notesStr.match(/Due at Doorstep:\s*₹(\d+)/)
+                          const utrMatch = notesStr.match(/UTR:\s*([A-Za-z0-9]+)/)
 
-                            const paidAmt = paidMatch ? paidMatch[1] : (isPayOnService ? '99' : 'Full')
-                            const dueAmt = dueMatch ? dueMatch[1] : '0'
-                            const utrVal = utrMatch ? utrMatch[1] : null
+                          const paidAmt = paidMatch ? paidMatch[1] : (isPayOnService ? '99' : 'Full')
+                          const dueAmt = dueMatch ? dueMatch[1] : '0'
+                          const utrVal = utrMatch ? utrMatch[1] : null
 
-                            return (
-                              <div className="space-y-1">
-                                <div className="text-xs font-black text-[#3D1E0B] dark:text-[#FFF5EB]">
-                                  Paid: <span className="text-emerald-600 dark:text-emerald-400 font-black">₹{paidAmt}</span>
-                                  <span className="mx-1.5 text-slate-400">•</span>
-                                  Due: <span className="text-[#8C471E] dark:text-[#E69D62] font-black">₹{dueAmt}</span>
-                                </div>
-                                {utrVal && (
-                                  <span className="text-[10px] text-[#542E16] dark:text-[#E8C8AE] font-mono font-bold block">
-                                    UTR: {utrVal}
-                                  </span>
-                                )}
+                          return (
+                            <div className="flex flex-col gap-1">
+                              <div className="whitespace-nowrap text-body-2-medium text-text-primary">
+                                Paid: <span className="tabular-nums text-text-primary">₹{paidAmt}</span>
+                                <span className="mx-1.5 text-text-tertiary">•</span>
+                                Due: <span className="tabular-nums text-text-secondary">₹{dueAmt}</span>
                               </div>
-                            )
-                          })()}
-                        </td>
-                        <td className="px-6 py-4">{getStatusBadge(booking.status)}</td>
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => setSelectedBooking(booking)}
-                              className="p-1.5 text-[#8C471E] dark:text-[#E69D62] hover:bg-[#FFF8F0] dark:hover:bg-[#120702] rounded-lg border border-[#E6CBB2] dark:border-[#52270D] transition-colors cursor-pointer"
-                              title="Inspect Details"
-                            >
-                              <Eye className="h-4 w-4" />
-                            </button>
-                            <button
-                              onClick={() => {
-                                const invData: InvoiceData = {
-                                  invoiceNumber: `INV-${booking.id.slice(0, 6).toUpperCase()}`,
-                                  bookingId: booking.id,
-                                  customerName: booking.customers?.name || 'Customer User',
-                                  customerEmail: booking.customers?.email || 'customer@example.com',
-                                  customerPhone: booking.customers?.phone || undefined,
-                                  customerAddress: booking.address || undefined,
-                                  vehicleInfo: booking.vehicle_type || undefined,
-                                  serviceName: booking.services?.name || 'Detailing Wash Pack',
-                                  servicePrice: booking.services?.price || 499,
-                                  discountAmount: booking.discount_amount || 0,
-                                  couponCode: booking.coupon_code || undefined,
-                                  bookingDate: booking.booking_date,
-                                  bookingTime: booking.booking_time,
-                                  status: booking.status || 'Confirmed',
-                                  createdAt: booking.created_at || new Date().toISOString()
-                                }
-                                downloadInvoicePDF(invData)
-                                sendBookingConfirmationEmail(invData)
-                                showToast(`📄 PDF Invoice generated & emailed to ${invData.customerEmail}`, 'success')
-                              }}
-                              className="p-1.5 text-amber-600 dark:text-amber-400 hover:bg-[#FFF8F0] dark:hover:bg-[#120702] rounded-lg border border-[#E6CBB2] dark:border-[#52270D] transition-colors cursor-pointer"
-                              title="Download & Send PDF Tax Invoice"
-                            >
-                              <FileText className="h-4 w-4" />
-                            </button>
-                             {booking.status === 'Pending' && (
-                               <button
-                                 onClick={() => updateBookingStatus(booking.id, 'Confirmed')}
-                                 disabled={updatingId === booking.id}
-                                 className="p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-[#FFF8F0] dark:hover:bg-[#120702] rounded-lg border border-[#E6CBB2] dark:border-[#52270D] transition-colors cursor-pointer"
-                                 title="Confirm Appointment"
-                               >
-                                 <Check className="h-4 w-4" />
-                               </button>
-                             )}
-                             {booking.status === 'Confirmed' && (
-                               <button
-                                 onClick={() => updateBookingStatus(booking.id, 'Assigned')}
-                                 disabled={updatingId === booking.id}
-                                 className="p-1.5 text-blue-600 dark:text-blue-400 hover:bg-[#FFF8F0] dark:hover:bg-[#120702] rounded-lg border border-[#E6CBB2] dark:border-[#52270D] transition-colors cursor-pointer"
-                                 title="Assign Detailer"
-                               >
-                                 <UserCheck className="h-4 w-4" />
-                               </button>
-                             )}
-                             {booking.status === 'Assigned' && (
-                               <button
-                                 onClick={() => updateBookingStatus(booking.id, 'Completed')}
-                                 disabled={updatingId === booking.id}
-                                 className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-[#FFF8F0] dark:hover:bg-[#120702] rounded-lg border border-[#E6CBB2] dark:border-[#52270D] transition-colors cursor-pointer"
-                                 title="Complete Wash"
-                               >
-                                 <CheckSquare className="h-4 w-4" />
-                               </button>
-                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              {utrVal && (
+                                <span className="block font-mono text-caption-1-medium text-text-secondary">
+                                  UTR: {utrVal}
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })()}
+                      </TableCell>
+                      <TableCell>{getStatusBadge(booking.status)}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <IconButton
+                            icon={RiSearchLine}
+                            size="small"
+                            aria-label="Inspect details"
+                            title="Inspect Details"
+                            onClick={() => setSelectedBooking(booking)}
+                          />
+                          <IconButton
+                            icon={RiFileTextLine}
+                            size="small"
+                            aria-label="Download and send PDF tax invoice"
+                            title="Download & Send PDF Tax Invoice"
+                            onClick={() => {
+                              const invData: InvoiceData = {
+                                invoiceNumber: `INV-${booking.id.slice(0, 6).toUpperCase()}`,
+                                bookingId: booking.id,
+                                customerName: booking.customers?.name || 'Customer User',
+                                customerEmail: booking.customers?.email || 'customer@example.com',
+                                customerPhone: booking.customers?.phone || undefined,
+                                customerAddress: booking.address || undefined,
+                                vehicleInfo: booking.vehicle_type || undefined,
+                                serviceName: booking.services?.name || 'Detailing Wash Pack',
+                                servicePrice: booking.services?.price || 499,
+                                discountAmount: booking.discount_amount || 0,
+                                couponCode: booking.coupon_code || undefined,
+                                bookingDate: booking.booking_date,
+                                bookingTime: booking.booking_time,
+                                status: booking.status || 'Confirmed',
+                                createdAt: booking.created_at || new Date().toISOString()
+                              }
+                              downloadInvoicePDF(invData)
+                              sendBookingConfirmationEmail(invData)
+                              showToast(`📄 PDF Invoice generated & emailed to ${invData.customerEmail}`, 'success')
+                            }}
+                          />
+                          {booking.status === 'Pending' && (
+                            <IconButton
+                              icon={RiCheckboxCircleFill}
+                              size="small"
+                              aria-label="Confirm appointment"
+                              title="Confirm Appointment"
+                              disabled={updatingId === booking.id}
+                              onClick={() => updateBookingStatus(booking.id, 'Confirmed')}
+                            />
+                          )}
+                          {booking.status === 'Confirmed' && (
+                            <IconButton
+                              icon={RiUserLine}
+                              size="small"
+                              aria-label="Assign detailer"
+                              title="Assign Detailer"
+                              disabled={updatingId === booking.id}
+                              onClick={() => updateBookingStatus(booking.id, 'Assigned')}
+                            />
+                          )}
+                          {booking.status === 'Assigned' && (
+                            <IconButton
+                              icon={RiCheckboxCircleFill}
+                              size="small"
+                              aria-label="Complete wash"
+                              title="Complete Wash"
+                              disabled={updatingId === booking.id}
+                              onClick={() => updateBookingStatus(booking.id, 'Completed')}
+                            />
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
           </div>
 
           {/* Pagination Controls */}
           {totalPages > 1 && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-2 pt-2">
-              <span className="text-xs text-[#542E16] dark:text-[#E8C8AE] font-semibold">
+            <div className="flex flex-col items-center justify-between gap-4 px-2 pt-2 sm:flex-row">
+              <span className="text-body-2-medium text-text-secondary">
                 Showing {bookings.length} of {totalCount} bookings
               </span>
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                  disabled={currentPage === 1}
-                  className="p-2 border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-[#3D1E0B] dark:text-[#FFF5EB] hover:bg-[#FFF8F0] dark:hover:bg-[#120702] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                {Array.from({ length: totalPages }).map((_, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => setCurrentPage(idx + 1)}
-                    className={`h-8.5 w-8.5 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                      currentPage === idx + 1
-                        ? 'bg-[#8C471E] dark:bg-[#A65D2E] border-[#8C471E] dark:border-[#A65D2E] text-white shadow-xs'
-                        : 'border-[#E6CBB2] dark:border-[#52270D] text-[#542E16] dark:text-[#E8C8AE] hover:bg-[#FFF8F0] dark:hover:bg-[#120702]'
-                    }`}
-                  >
-                    {idx + 1}
-                  </button>
-                ))}
-                <button
-                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                  disabled={currentPage === totalPages}
-                  className="p-2 border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-[#3D1E0B] dark:text-[#FFF5EB] hover:bg-[#FFF8F0] dark:hover:bg-[#120702] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+              <Pagination
+                page={currentPage}
+                totalPages={totalPages}
+                onChange={setCurrentPage}
+                aria-label="Bookings pages"
+              />
             </div>
           )}
         </div>
@@ -495,63 +555,63 @@ export const Bookings: React.FC = () => {
         title="Booking Details"
       >
         {selectedBooking && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-2xl">
-              <div>
-                <p className="text-[10px] text-slate-400 uppercase font-semibold">Booking ID</p>
-                <p className="text-xs font-bold text-slate-700 truncate max-w-[200px]" title={selectedBooking.id}>
+          <div className="flex flex-col gap-6">
+            <div className="flex items-center justify-between gap-4 rounded-3xl border border-border-button-default bg-background-secondary-default p-4">
+              <div className="min-w-0">
+                <p className="text-caption-1-semibold uppercase text-text-tertiary">Booking ID</p>
+                <p className="max-w-[200px] truncate text-body-medium text-text-primary" title={selectedBooking.id}>
                   {selectedBooking.id}
                 </p>
               </div>
               <div>{getStatusBadge(selectedBooking.status)}</div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="flex flex-col gap-3">
+                <h4 className="text-caption-1-semibold uppercase tracking-wider text-text-tertiary">
                   Customer Info
                 </h4>
-                <div className="p-3 bg-slate-50/50 rounded-xl border border-slate-100 text-sm space-y-2">
-                  <p className="font-bold text-slate-800">{selectedBooking.customers?.name || 'Walk-in'}</p>
-                  <p className="text-slate-500">
-                    <span className="font-medium text-slate-400 mr-1">Email:</span>
+                <div className="flex flex-col gap-2 rounded-2xl border border-border-button-default bg-background-primary-default p-3 text-body-regular">
+                  <p className="text-body-medium text-text-primary">{selectedBooking.customers?.name || 'Walk-in'}</p>
+                  <p className="text-text-secondary">
+                    <span className="me-1 text-text-tertiary">Email:</span>
                     {selectedBooking.customers?.email || 'N/A'}
                   </p>
-                  <p className="text-slate-500">
-                    <span className="font-medium text-slate-400 mr-1">Phone:</span>
+                  <p className="text-text-secondary">
+                    <span className="me-1 text-text-tertiary">Phone:</span>
                     {selectedBooking.customers?.phone || 'N/A'}
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  Vehicle & Service
+              <div className="flex flex-col gap-3">
+                <h4 className="text-caption-1-semibold uppercase tracking-wider text-text-tertiary">
+                  Vehicle &amp; Service
                 </h4>
-                <div className="p-3 bg-slate-50/50 rounded-xl border border-slate-100 text-sm space-y-2">
-                  <p className="font-bold text-slate-800">{selectedBooking.services?.name || 'Custom Wash'}</p>
-                  <p className="text-slate-500">
-                    <span className="font-medium text-slate-400 mr-1">Vehicle Type:</span>
+                <div className="flex flex-col gap-2 rounded-2xl border border-border-button-default bg-background-primary-default p-3 text-body-regular">
+                  <p className="text-body-medium text-text-primary">{selectedBooking.services?.name || 'Custom Wash'}</p>
+                  <p className="text-text-secondary">
+                    <span className="me-1 text-text-tertiary">Vehicle Type:</span>
                     {selectedBooking.vehicle_type}
                   </p>
-                  <p className="text-slate-500">
-                    <span className="font-medium text-slate-400 mr-1">Original Price:</span>
+                  <p className="text-text-secondary">
+                    <span className="me-1 text-text-tertiary">Original Price:</span>
                     {selectedBooking.services?.price ? `₹${parseFloat(selectedBooking.services.price.toString()).toFixed(2)}` : 'N/A'}
                   </p>
                   {selectedBooking.coupon_code && (
                     <>
-                      <p className="text-red-500 font-semibold">
-                        <span className="font-medium text-slate-400 mr-1">Coupon:</span>
+                      <p className="text-status-rose-text">
+                        <span className="me-1 text-text-tertiary">Coupon:</span>
                         {selectedBooking.coupon_code} (-₹{parseFloat((selectedBooking.discount_amount || 0).toString()).toFixed(2)})
                       </p>
-                      <p className="text-emerald-600 font-bold">
-                        <span className="font-medium text-slate-400 mr-1">Final Price:</span>
+                      <p className="text-status-lime-text">
+                        <span className="me-1 text-text-tertiary">Final Price:</span>
                         ₹{parseFloat((parseFloat((selectedBooking.services?.price || 0).toString()) - parseFloat((selectedBooking.discount_amount || 0).toString())).toString()).toFixed(2)}
                       </p>
                     </>
                   )}
                   {!selectedBooking.coupon_code && (
-                    <p className="text-primary-600 font-bold">
+                    <p className="text-body-medium text-text-primary">
                       Price: {selectedBooking.services?.price ? `₹${parseFloat(selectedBooking.services.price.toString()).toFixed(2)}` : 'N/A'}
                     </p>
                   )}
@@ -559,9 +619,9 @@ export const Bookings: React.FC = () => {
               </div>
 
               {/* Payment & Deposit Summary Box */}
-              <div className="col-span-2 space-y-2">
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  Payment & Deposit Details
+              <div className="col-span-2 flex flex-col gap-2">
+                <h4 className="text-caption-1-semibold uppercase tracking-wider text-text-tertiary">
+                  Payment &amp; Deposit Details
                 </h4>
                 {(() => {
                   const notesStr = selectedBooking.notes || ''
@@ -575,20 +635,20 @@ export const Bookings: React.FC = () => {
                   const utrVal = utrMatch ? utrMatch[1] : null
 
                   return (
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-600">Selected Payment Method:</span>
-                        <span className="font-extrabold text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                    <div className="flex flex-col gap-2 rounded-3xl border border-border-button-default bg-background-secondary-default p-4 text-body-2-medium">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-body-medium text-text-secondary">Selected Payment Method:</span>
+                        <span className="rounded-2lg border border-border-button-default bg-background-primary-default px-2.5 py-1 text-body-medium text-text-primary">
                           {isPayOnService ? '🛡️ Pay on Service (₹99 Token Advance)' : '⚡ 100% Full Online Payment'}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 font-semibold text-slate-700">
-                        <div>Paid Online Today: <strong className="text-amber-600 font-extrabold text-sm">₹{paidAmt}</strong></div>
-                        <div>Balance Due at Doorstep: <strong className="text-blue-600 font-extrabold text-sm">₹{dueAmt}</strong></div>
+                      <div className="grid grid-cols-2 gap-2 border-t border-border-button-default pt-2 text-text-secondary">
+                        <div>Paid Online Today: <strong className="text-body-medium tabular-nums text-status-orange-text">₹{paidAmt}</strong></div>
+                        <div>Balance Due at Doorstep: <strong className="text-body-medium tabular-nums text-status-blue-text">₹{dueAmt}</strong></div>
                       </div>
                       {utrVal && (
-                        <div className="pt-2 border-t border-slate-200 text-slate-500 font-medium">
-                          Client UTR / Transaction Ref No: <strong className="text-slate-900 font-mono font-extrabold">{utrVal}</strong>
+                        <div className="border-t border-border-button-default pt-2 text-text-tertiary">
+                          Client UTR / Transaction Ref No: <strong className="font-mono text-text-primary">{utrVal}</strong>
                         </div>
                       )}
                     </div>
@@ -596,25 +656,25 @@ export const Bookings: React.FC = () => {
                 })()}
               </div>
 
-              <div className="col-span-2 space-y-3">
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                  <CalendarDays className="h-3.5 w-3.5" /> Scheduling & Notes
+              <div className="col-span-2 flex flex-col gap-3">
+                <h4 className="flex items-center gap-1.5 text-caption-1-semibold uppercase tracking-wider text-text-tertiary">
+                  <RiCalendarLine className="size-3.5 text-foreground-icon-secondary" aria-hidden /> Scheduling &amp; Notes
                 </h4>
-                <div className="p-3 bg-slate-50/50 rounded-xl border border-slate-100 text-sm space-y-3">
+                <div className="flex flex-col gap-3 rounded-2xl border border-border-button-default bg-background-primary-default p-3 text-body-regular">
                   <div className="flex items-center gap-6">
-                    <p className="text-slate-600">
-                      <span className="font-medium text-slate-400 mr-1">Date:</span>
+                    <p className="text-text-secondary">
+                      <span className="me-1 text-text-tertiary">Date:</span>
                       {selectedBooking.booking_date}
                     </p>
-                    <p className="text-slate-600">
-                      <span className="font-medium text-slate-400 mr-1">Time:</span>
+                    <p className="text-text-secondary">
+                      <span className="me-1 text-text-tertiary">Time:</span>
                       {selectedBooking.booking_time}
                     </p>
                   </div>
                   {selectedBooking.address && (
-                    <div className="pt-2.5 border-t border-slate-100">
-                      <p className="font-bold text-slate-500 text-xs font-semibold">doorstep address:</p>
-                      <p className="text-slate-700 mt-1 text-xs leading-normal">
+                    <div className="border-t border-border-button-default pt-2.5">
+                      <p className="text-caption-1-semibold text-text-tertiary">doorstep address:</p>
+                      <p className="mt-1 text-body-2-medium leading-normal text-text-secondary">
                         {selectedBooking.address}
                       </p>
                       {selectedBooking.latitude && selectedBooking.longitude && (
@@ -622,7 +682,7 @@ export const Bookings: React.FC = () => {
                           href={`https://www.google.com/maps/search/?api=1&query=${selectedBooking.latitude},${selectedBooking.longitude}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[10px] text-indigo-600 hover:underline font-bold mt-1 inline-flex items-center gap-1"
+                          className="mt-1 inline-flex items-center gap-1 text-body-2-medium text-text-primary underline hover:text-text-secondary"
                         >
                           📍 Open in Google Maps
                         </a>
@@ -630,9 +690,9 @@ export const Bookings: React.FC = () => {
                     </div>
                   )}
                   {selectedBooking.notes && (
-                    <div className="pt-2.5 border-t border-slate-100">
-                      <p className="font-bold text-slate-500 text-xs">Customer Notes:</p>
-                      <p className="text-slate-600 mt-1 italic text-xs leading-relaxed">
+                    <div className="border-t border-border-button-default pt-2.5">
+                      <p className="text-caption-1-semibold text-text-tertiary">Customer Notes:</p>
+                      <p className="mt-1 text-body-2-medium italic leading-relaxed text-text-secondary">
                         "{selectedBooking.notes}"
                       </p>
                     </div>
@@ -641,64 +701,70 @@ export const Bookings: React.FC = () => {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator-border pt-4">
+              <span className="text-body-2-medium text-text-tertiary">
                 Received on {new Date(selectedBooking.created_at).toLocaleDateString()}
               </span>
 
               <div className="flex gap-2">
                  {selectedBooking.status === 'Pending' && (
                   <>
-                    <button
-                      onClick={() => updateBookingStatus(selectedBooking.id, 'Cancelled')}
+                    <Button
+                      variant="secondary"
+                      size="small"
                       disabled={updatingId === selectedBooking.id}
-                      className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-xl transition-all"
+                      onClick={() => updateBookingStatus(selectedBooking.id, 'Cancelled')}
                     >
                       Cancel Booking
-                    </button>
-                    <button
-                      onClick={() => updateBookingStatus(selectedBooking.id, 'Confirmed')}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="small"
                       disabled={updatingId === selectedBooking.id}
-                      className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all"
+                      onClick={() => updateBookingStatus(selectedBooking.id, 'Confirmed')}
                     >
                       Confirm Appointment
-                    </button>
+                    </Button>
                   </>
                 )}
                 {selectedBooking.status === 'Confirmed' && (
                   <>
-                    <button
-                      onClick={() => updateBookingStatus(selectedBooking.id, 'Cancelled')}
+                    <Button
+                      variant="secondary"
+                      size="small"
                       disabled={updatingId === selectedBooking.id}
-                      className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-xl transition-all"
+                      onClick={() => updateBookingStatus(selectedBooking.id, 'Cancelled')}
                     >
                       Cancel Booking
-                    </button>
-                    <button
-                      onClick={() => updateBookingStatus(selectedBooking.id, 'Assigned')}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="small"
                       disabled={updatingId === selectedBooking.id}
-                      className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-all"
+                      onClick={() => updateBookingStatus(selectedBooking.id, 'Assigned')}
                     >
                       Assign Detailer
-                    </button>
+                    </Button>
                   </>
                 )}
                 {selectedBooking.status === 'Assigned' && (
                   <>
-                    <button
-                      onClick={() => updateBookingStatus(selectedBooking.id, 'Cancelled')}
+                    <Button
+                      variant="secondary"
+                      size="small"
                       disabled={updatingId === selectedBooking.id}
-                      className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-xl transition-all"
+                      onClick={() => updateBookingStatus(selectedBooking.id, 'Cancelled')}
                     >
                       Cancel Booking
-                    </button>
-                    <button
-                      onClick={() => updateBookingStatus(selectedBooking.id, 'Completed')}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="small"
                       disabled={updatingId === selectedBooking.id}
-                      className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-all"
+                      onClick={() => updateBookingStatus(selectedBooking.id, 'Completed')}
                     >
                       Complete Wash
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>

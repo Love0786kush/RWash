@@ -20,7 +20,7 @@ const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY || 'fR-Acs-Nv
 // Automatic Booking Confirmation Email Sender via EmailJS API
 export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{ success: boolean; message: string }> => {
   try {
-    console.log(`[AUTOMATIC EMAIL DISPATCH] Sending EmailJS to ${data.customerEmail}...`)
+    if (import.meta.env.DEV) console.log('[email] sending confirmation')
 
     const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
       method: 'POST',
@@ -56,7 +56,6 @@ export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{
     })
 
     const resText = await res.text()
-    console.log('[EmailJS Confirmation Response]', res.status, resText)
 
     if (res.ok || res.status === 200) {
       return {
@@ -64,14 +63,14 @@ export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{
         message: `⚡ Email automatically delivered to ${data.customerEmail}`
       }
     } else {
-      console.warn('EmailJS notice:', resText)
+      if (import.meta.env.DEV) console.warn('[email] provider notice', res.status)
       return {
         success: false,
         message: `EmailJS API Notice: ${resText}`
       }
     }
   } catch (err: any) {
-    console.error('EmailJS dispatch error:', err)
+    if (import.meta.env.DEV) console.error('[email] dispatch error', err)
     return {
       success: false,
       message: err.message || 'Failed to dispatch email'
@@ -82,7 +81,7 @@ export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{
 // Automatic Booking Status Update Email Sender via EmailJS API
 export const sendBookingStatusUpdateEmail = async (data: StatusUpdateData): Promise<{ success: boolean; message: string }> => {
   try {
-    console.log(`[AUTOMATIC STATUS DISPATCH] Sending EmailJS status '${data.newStatus}' to ${data.customerEmail}...`)
+    if (import.meta.env.DEV) console.log('[email] sending status update')
 
     const statusIcons: Record<string, string> = {
       'Confirmed': '✅ Appointment Confirmed & Slot Locked',
@@ -123,14 +122,13 @@ export const sendBookingStatusUpdateEmail = async (data: StatusUpdateData): Prom
     })
 
     const resText = await res.text()
-    console.log('[EmailJS Status Response]', res.status, resText)
 
     return {
       success: true,
       message: `⚡ Status update email '${data.newStatus}' sent for ${data.customerEmail}`
     }
   } catch (err: any) {
-    console.error('Status update email error:', err)
+    if (import.meta.env.DEV) console.error('[email] status error', err)
     return {
       success: false,
       message: err.message || 'Failed to dispatch status email'

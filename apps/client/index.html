@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,6 +16,9 @@
       // Paint cached DB theme instantly (before React) to avoid any flash of unstyled content.
       (function () {
         try {
+          var r = document.documentElement;
+          r.classList.remove('dark');
+          localStorage.removeItem('theme');
           var raw = localStorage.getItem('rwash_theme_config');
           if (!raw) return;
           var cfg = JSON.parse(raw);
@@ -23,13 +27,13 @@
           var set = function (k, v) { if (v) r.style.setProperty(k, v); };
           set('--theme-p', L.primary); set('--theme-bg', L.bg); set('--theme-card', L.card);
           set('--theme-border', L.border); set('--theme-text', L.textPrimary); set('--theme-text2', L.textSecondary);
-          set('--theme-accent', L.accent); set('--theme-btn', L.btn);
+          set('--theme-accent', L.accent); set('--theme-btn', L.btn); set('--theme-btn-text', L.btnText || '#FFFFFF');
           set('--theme-header-bg', L.headerBg || L.card); set('--theme-sidebar-bg', L.sidebarBg || L.bg);
           set('--theme-dp', D.primary); set('--theme-dbg', D.bg); set('--theme-dcard', D.card);
           set('--theme-dborder', D.border); set('--theme-dtext', D.textPrimary); set('--theme-dtext2', D.textSecondary);
           set('--theme-daccent', D.accent); set('--theme-dbtn', D.btn);
           set('--theme-dheader-bg', D.headerBg || D.card); set('--theme-dsidebar-bg', D.sidebarBg || D.bg);
-          r.style.backgroundColor = r.classList.contains('dark') ? D.bg : L.bg;
+          r.style.backgroundColor = L.bg;
         } catch (e) {}
       })();
     </script>

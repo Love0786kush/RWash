@@ -1,50 +1,111 @@
-import React, { useState, useEffect } from 'react'
-import { 
-  Save, 
-  Upload, 
-  Sparkles, 
-  Globe, 
-  Image as ImageIcon, 
-  Link as LinkIcon, 
-  CheckCircle2, 
-  Eye, 
-  EyeOff,
-  Sun, 
-  Moon,
-  Laptop,
-  Car,
-  MessageSquare,
-  Smartphone,
-  Palette,
-  Send,
-  ShieldCheck,
-  RefreshCw,
-  Check,
-  Type,
-  Square,
-  Sliders,
-  AlertTriangle,
-  Layers,
-  ChevronDown,
-  ChevronUp
-} from 'lucide-react'
+﻿import React, { useState, useEffect } from 'react'
+import {
+  RiCheckboxCircleFill,
+  RiCloseLine,
+  RiErrorWarningLine,
+  RiEyeLine,
+  RiEyeOffLine,
+  RiImageLine,
+  RiMessage2Line,
+  RiPaletteLine,
+  RiRefreshLine,
+  RiSaveLine,
+  RiSendPlaneLine,
+  RiSettings6Line,
+  RiSunLine,
+} from '@remixicon/react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
-import { Spinner } from '../components/Spinner'
+import { Spinner } from '@/components/base/spinner/spinner'
 import { compressImage } from '../utils/imageCompressor'
-import { 
-  THEME_PRESETS, 
+import { getAdminProfile, loadAdminProfile, saveAdminProfile } from '../lib/adminProfile'
+import { clearSettingsCache, setSettingsCache, getSettings } from '../lib/settingsCache'
+import {
+  THEME_PRESETS,
   AVAILABLE_HEADING_FONTS,
   AVAILABLE_BODY_FONTS,
   DEFAULT_TYPOGRAPHY,
   DEFAULT_CARD_STYLE,
-  applyTheme, 
-  buildCustomConfig, 
+  applyTheme,
+  buildCustomConfig,
   ThemeConfig,
   TypographyConfig,
   CardStyleConfig,
   ThemeColors
 } from '../utils/themeHelper'
+import { Accordion, AccordionItem } from '@/components/base/accordion/accordion'
+import { Avatar } from '@/components/base/avatar/avatar'
+import { Button } from '@/components/base/buttons/button'
+import { IconButton } from '@/components/base/buttons/icon-button'
+import { Checkbox } from '@/components/base/checkbox/checkbox'
+import { ColorWell } from '@/components/base/color-picker/color-picker'
+import { Divider } from '@/components/base/divider/divider'
+import { FileUpload } from '@/components/base/file-upload/file-upload'
+import { Input, InputBase, TextField } from '@/components/base/input/input'
+import { Label } from '@/components/base/input/label'
+import { Select, SelectItem } from '@/components/base/select/select'
+import { Switch } from '@/components/base/switch/switch'
+import { Textarea } from '@/components/base/textarea/textarea'
+import { cx } from '@/utils/cx'
+
+// â”€â”€ Custom palette helpers â”€â”€
+const shadeHex = (hex: string, amount: number) => {
+  const clean = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#2196F3'
+  const num = parseInt(clean.slice(1), 16)
+  const mix = (c: number) => Math.max(0, Math.min(255, Math.round(c + (amount < 0 ? 255 * amount : (255 - c) * amount))))
+  const r = mix((num >> 16) & 255), g = mix((num >> 8) & 255), b = mix(num & 255)
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`
+}
+
+const textOn = (hex: string) => {
+  const clean = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#FFFFFF'
+  const n = parseInt(clean.slice(1), 16)
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+  return lum > 0.6 ? '#1A0C04' : '#FFF5EB'
+}
+
+const CustomColorField: React.FC<{ label: string; value: string; onChange: (v: string) => void; onRemove?: () => void }> = ({ label, value, onChange, onRemove }) => {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const commit = () => {
+    if (/^#[0-9a-fA-F]{6}$/.test(draft)) onChange(draft)
+    else setDraft(value)
+  }
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-body-2-semibold text-text-primary">{label}</label>
+        {onRemove && (
+          <IconButton
+            icon={RiCloseLine}
+            size="small"
+            aria-label="Remove this color"
+            title="Remove this color"
+            className="size-6 border-0 bg-transparent hover:bg-background-secondary-hover hover:text-text-error-primary"
+            onClick={onRemove}
+          />
+        )}
+      </div>
+      <div className="flex items-center gap-2">
+        <ColorWell
+          color={value}
+          onChange={(color) => onChange(color)}
+          aria-label={label}
+          wellClassName="size-10 rounded-xl"
+        />
+        <Input
+          aria-label={`${label} hex value`}
+          value={draft}
+          onChange={setDraft}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit() } }}
+          placeholder="#RRGGBB"
+          className="min-w-0 flex-1 font-mono"
+        />
+      </div>
+    </div>
+  )
+}
 
 export const Settings: React.FC = () => {
   const [loading, setLoading] = useState(true)
@@ -59,14 +120,20 @@ export const Settings: React.FC = () => {
   const [address, setAddress] = useState('Jhalana Doongri, near RIICO, Jaipur')
   const [logoUrl, setLogoUrl] = useState('')
   const [faviconUrl, setFaviconUrl] = useState('')
+  const [adminName, setAdminName] = useState('Admin')
+  const [adminAvatar, setAdminAvatar] = useState<string | null>(null)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [adminSaving, setAdminSaving] = useState(false)
   const [upiId, setUpiId] = useState('rwash@ybl')
   const [socialLinks, setSocialLinks] = useState<any>({})
 
   // OmniOTP Cloud Gateway values (POST request API)
   const [omniOtpEnabled, setOmniOtpEnabled] = useState(true)
   const [omniOtpApiUrl, setOmniOtpApiUrl] = useState('https://omniotp.onrender.com')
-  const [omniOtpApiKey, setOmniOtpApiKey] = useState('sk_live_omni_7a9f4c82b1d3e6')
+  const [omniOtpApiKey, setOmniOtpApiKey] = useState('')
   const [omniOtpAppName, setOmniOtpAppName] = useState('RWash')
+  const [captchaSiteKey, setCaptchaSiteKey] = useState('')
+  const [captchaSecretKey, setCaptchaSecretKey] = useState('')
   const [smsTemplate, setSmsTemplate] = useState('RWash: Your verification code is {otp}. Valid for 5 minutes. Do not share.')
   const [showApiKey, setShowApiKey] = useState(false)
   const [testSmsPhone, setTestSmsPhone] = useState('')
@@ -75,19 +142,20 @@ export const Settings: React.FC = () => {
   const [healthStatus, setHealthStatus] = useState<{ status: 'idle' | 'ok' | 'err'; message: string }>({ status: 'idle', message: '' })
 
   // Active theme preset
-  const [themePreset, setThemePreset] = useState('Brown')
+  const [themePreset, setThemePreset] = useState('SkyBlue')
 
   // Light Mode Colors (Every element)
-  const [lightPrimary, setLightPrimary] = useState('#8C471E')
-  const [lightBg, setLightBg] = useState('#FFF8F0')
+  const [lightPrimary, setLightPrimary] = useState('#2196F3')
+  const [lightBg, setLightBg] = useState('#E3F2FD')
   const [lightCard, setLightCard] = useState('#FFFFFF')
   const [lightBorder, setLightBorder] = useState('#E6CBB2')
   const [lightTextPrimary, setLightTextPrimary] = useState('#3D1E0B')
   const [lightTextSecondary, setLightTextSecondary] = useState('#542E16')
   const [lightAccent, setLightAccent] = useState('#A65D2E')
-  const [lightBtn, setLightBtn] = useState('#8C471E')
+  const [lightBtn, setLightBtn] = useState('#2196F3')
+  const [lightBtnText, setLightBtnText] = useState('#FFFFFF')
   const [lightHeaderBg, setLightHeaderBg] = useState('#FFFFFF')
-  const [lightSidebarBg, setLightSidebarBg] = useState('#FFF8F0')
+  const [lightSidebarBg, setLightSidebarBg] = useState('#E3F2FD')
 
   // Dark Mode Colors (Every element)
   const [darkPrimary, setDarkPrimary] = useState('#E69D62')
@@ -98,6 +166,7 @@ export const Settings: React.FC = () => {
   const [darkTextSecondary, setDarkTextSecondary] = useState('#E8C8AE')
   const [darkAccent, setDarkAccent] = useState('#E69D62')
   const [darkBtn, setDarkBtn] = useState('#A65D2E')
+  const [darkBtnText, setDarkBtnText] = useState('#FFFFFF')
   const [darkHeaderBg, setDarkHeaderBg] = useState('#210E04')
   const [darkSidebarBg, setDarkSidebarBg] = useState('#120702')
 
@@ -114,6 +183,10 @@ export const Settings: React.FC = () => {
   const [cardShadow, setCardShadow] = useState<'none' | 'soft' | 'elevated' | 'glow'>('soft')
   const [cardGlassmorphism, setCardGlassmorphism] = useState(false)
 
+  // Four manually added custom palette colors (saved to database)
+  const [customColors, setCustomColors] = useState<string[] | null>(null)
+  const [platform, setPlatform] = useState<'website' | 'app'>(() => (localStorage.getItem('rwash_admin_platform') as 'website' | 'app') || 'website')
+
   // Expandable sections & UI mode
   const [showAdvancedColors, setShowAdvancedColors] = useState(false)
   const [logoInputMode, setLogoInputMode] = useState<'upload' | 'url'>('upload')
@@ -124,13 +197,13 @@ export const Settings: React.FC = () => {
   const fetchSettings = async () => {
     setLoading(true)
     try {
-      const { data, error } = await supabase
-        .from('settings')
-        .select('*')
-        .eq('id', 1)
-        .single()
+      const profile = await loadAdminProfile()
+      setAdminName(profile.display_name)
+      setAdminAvatar(profile.avatar_url)
 
-      if (data && !error) {
+      const data = await getSettings(true)
+
+      if (data) {
         setBusinessName(data.business_name || 'RWash')
         setPhoneNumber(data.phone_number || '7852081659')
         setWhatsappSupportNumber(data.whatsapp_support_number || '917852081659')
@@ -141,34 +214,60 @@ export const Settings: React.FC = () => {
         setFaviconUrl(data.social_links?.favicon_url || '')
         setUpiId(data.social_links?.upi_id || 'rwash@ybl')
 
-        // Load OmniOTP configuration
+        // Load OmniOTP configuration. API keys are stored outside public settings.
         const omni = data.social_links?.omni_otp
         if (omni) {
           setOmniOtpEnabled(omni.enabled !== false)
           setOmniOtpApiUrl(omni.api_url || 'https://omniotp.onrender.com')
-          setOmniOtpApiKey(omni.api_key || 'sk_live_omni_7a9f4c82b1d3e6')
           setOmniOtpAppName(omni.app_name || 'RWash')
           if (omni.message_template) setSmsTemplate(omni.message_template)
         }
+        const { data: secureRows } = await supabase
+          .from('secure_settings')
+          .select('key, value')
+          .in('key', ['omni_api_key', 'omni_api_url', 'omni_app_name', 'captcha_secret_key'])
+        const secureMap = Object.fromEntries((secureRows || []).map((row: any) => [row.key, row.value || '']))
+        setOmniOtpApiKey(secureMap.omni_api_key || '')
+        setCaptchaSecretKey(secureMap.captcha_secret_key || '')
+        setCaptchaSiteKey(data.social_links?.captcha?.site_key || '')
 
-        // Load Theme Configuration
-        const tConfig: ThemeConfig = data.social_links?.theme_config
-        const tColor = data.social_links?.theme_color || 'Brown'
-        
+        // Load Theme Configuration for the active platform (website / app).
+        // App falls back to website theme on first load so it is never blank.
+        const isApp = platform === 'app'
+        const tConfig: ThemeConfig = (data.social_links?.[isApp ? 'app_theme_config' : 'theme_config'] ||
+          (isApp ? data.social_links?.theme_config : undefined))
+        const tColor = data.social_links?.[isApp ? 'app_theme_color' : 'theme_color'] || 'SkyBlue'
+        const savedCustom = data.social_links?.[isApp ? 'app_custom_colors' : 'custom_colors']
+        if (Array.isArray(savedCustom) && savedCustom.length === 4 && savedCustom.every((c) => /^#[0-9a-fA-F]{6}$/.test(c))) {
+          setCustomColors(savedCustom)
+        } else if (tConfig?.light) {
+          // No palette saved yet â€” seed the four boxes from the DB theme config
+          // so the UI and the saved values always come from the database.
+          setCustomColors([
+            tConfig.light.primary || '#2196F3',
+            tConfig.light.bg || '#E3F2FD',
+            tConfig.light.card || '#FFFFFF',
+            tConfig.light.accent || tConfig.light.primary || '#A65D2E',
+          ])
+        } else {
+          setCustomColors(null)
+        }
+
         if (tConfig && tConfig.light && tConfig.dark) {
           setThemePreset(tConfig.presetName || 'Custom')
-          
+
           // Light
-          setLightPrimary(tConfig.light.primary || '#8C471E')
-          setLightBg(tConfig.light.bg || '#FFF8F0')
+          setLightPrimary(tConfig.light.primary || '#2196F3')
+          setLightBg(tConfig.light.bg || '#E3F2FD')
           setLightCard(tConfig.light.card || '#FFFFFF')
           setLightBorder(tConfig.light.border || '#E6CBB2')
           setLightTextPrimary(tConfig.light.textPrimary || '#3D1E0B')
           setLightTextSecondary(tConfig.light.textSecondary || '#542E16')
-          setLightAccent(tConfig.light.accent || tConfig.light.primary || '#8C471E')
-          setLightBtn(tConfig.light.btn || tConfig.light.primary || '#8C471E')
+          setLightAccent(tConfig.light.accent || tConfig.light.primary || '#2196F3')
+          setLightBtn(tConfig.light.btn || tConfig.light.primary || '#2196F3')
+          setLightBtnText(tConfig.light.btnText || textOn(tConfig.light.btn || tConfig.light.primary || '#2196F3'))
           setLightHeaderBg(tConfig.light.headerBg || tConfig.light.card || '#FFFFFF')
-          setLightSidebarBg(tConfig.light.sidebarBg || tConfig.light.bg || '#FFF8F0')
+          setLightSidebarBg(tConfig.light.sidebarBg || tConfig.light.bg || '#E3F2FD')
 
           // Dark
           setDarkPrimary(tConfig.dark.primary || '#E69D62')
@@ -179,6 +278,7 @@ export const Settings: React.FC = () => {
           setDarkTextSecondary(tConfig.dark.textSecondary || '#E8C8AE')
           setDarkAccent(tConfig.dark.accent || tConfig.dark.primary || '#E69D62')
           setDarkBtn(tConfig.dark.btn || tConfig.dark.primary || '#A65D2E')
+          setDarkBtnText(tConfig.dark.btnText || textOn(tConfig.dark.btn || tConfig.dark.primary || '#A65D2E'))
           setDarkHeaderBg(tConfig.dark.headerBg || tConfig.dark.card || '#210E04')
           setDarkSidebarBg(tConfig.dark.sidebarBg || tConfig.dark.bg || '#120702')
 
@@ -199,12 +299,12 @@ export const Settings: React.FC = () => {
             setCardGlassmorphism(!!tConfig.cardStyle.glassmorphism)
           }
 
-          applyTheme(tConfig)
+          applyTheme(tConfig, false)
         } else if (THEME_PRESETS[tColor]) {
           const p = THEME_PRESETS[tColor]
           setThemePreset(tColor)
           loadPresetIntoState(p)
-          applyTheme(p)
+          applyTheme(p, false)
         }
       }
     } catch (err: any) {
@@ -214,9 +314,19 @@ export const Settings: React.FC = () => {
     }
   }
 
+  // Reload the correct platform's settings whenever the header switch changes.
+  useEffect(() => {
+    const onPlatformChange = (e: Event) => {
+      const next = (e as CustomEvent).detail
+      if (next === 'website' || next === 'app') setPlatform(next)
+    }
+    window.addEventListener('rwash:platform-change', onPlatformChange)
+    return () => window.removeEventListener('rwash:platform-change', onPlatformChange)
+  }, [])
+
   useEffect(() => {
     fetchSettings()
-  }, [])
+  }, [platform])
 
   // Helper to load preset values into state
   const loadPresetIntoState = (p: ThemeConfig) => {
@@ -228,6 +338,7 @@ export const Settings: React.FC = () => {
     setLightTextSecondary(p.light.textSecondary)
     setLightAccent(p.light.accent)
     setLightBtn(p.light.btn)
+    setLightBtnText(p.light.btnText || textOn(p.light.btn))
     setLightHeaderBg(p.light.headerBg || p.light.card)
     setLightSidebarBg(p.light.sidebarBg || p.light.bg)
 
@@ -239,6 +350,7 @@ export const Settings: React.FC = () => {
     setDarkTextSecondary(p.dark.textSecondary)
     setDarkAccent(p.dark.accent)
     setDarkBtn(p.dark.btn)
+    setDarkBtnText(p.dark.btnText || textOn(p.dark.btn))
     setDarkHeaderBg(p.dark.headerBg || p.dark.card)
     setDarkSidebarBg(p.dark.sidebarBg || p.dark.bg)
 
@@ -264,12 +376,12 @@ export const Settings: React.FC = () => {
     if (!preset) return
     setThemePreset(key)
     loadPresetIntoState(preset)
-    applyTheme(preset)
+    applyTheme(preset, false)
     showToast(`Applied ${preset.presetName} preview! Click Save to apply everywhere.`, 'info')
   }
 
   // Build current active ThemeConfig from state
-  const getCurrentConfig = (): ThemeConfig => {
+  const buildConfig = (custom: string[] | null = customColors): ThemeConfig => {
     const typography: TypographyConfig = {
       headingFont,
       bodyFont,
@@ -285,7 +397,7 @@ export const Settings: React.FC = () => {
       glassmorphism: cardGlassmorphism,
     }
 
-    const light: ThemeColors = {
+    let light: ThemeColors = {
       primary: lightPrimary,
       bg: lightBg,
       card: lightCard,
@@ -294,11 +406,12 @@ export const Settings: React.FC = () => {
       textSecondary: lightTextSecondary,
       accent: lightAccent,
       btn: lightBtn,
+      btnText: lightBtnText,
       headerBg: lightHeaderBg,
       sidebarBg: lightSidebarBg,
     }
 
-    const dark: ThemeColors = {
+    let dark: ThemeColors = {
       primary: darkPrimary,
       bg: darkBg,
       card: darkCard,
@@ -307,8 +420,44 @@ export const Settings: React.FC = () => {
       textSecondary: darkTextSecondary,
       accent: darkAccent,
       btn: darkBtn,
+      btnText: darkBtnText,
       headerBg: darkHeaderBg,
       sidebarBg: darkSidebarBg,
+    }
+
+    // DB-stored palette colors override the preset. First four drive the theme.
+    if (custom && custom.length > 0) {
+      const [brand = light.primary, bg = light.bg, card = light.card, accent = light.accent] = custom
+      const dBg = shadeHex(bg, -0.82)
+      const dCard = shadeHex(card, -0.88)
+      light = {
+        ...light,
+        primary: brand,
+        btn: brand,
+        btnText: lightBtnText || textOn(brand),
+        accent,
+        bg,
+        card,
+        border: shadeHex(card, -0.12),
+        textPrimary: textOn(bg),
+        textSecondary: textOn(bg),
+        headerBg: card,
+        sidebarBg: bg,
+      }
+      dark = {
+        ...dark,
+        primary: shadeHex(brand, 0.35),
+        btn: shadeHex(brand, 0.18),
+        btnText: darkBtnText || textOn(shadeHex(brand, 0.18)),
+        accent: shadeHex(accent, 0.35),
+        bg: dBg,
+        card: dCard,
+        border: shadeHex(card, -0.72),
+        textPrimary: textOn(dBg),
+        textSecondary: textOn(dCard),
+        headerBg: dCard,
+        sidebarBg: dBg,
+      }
     }
 
     return {
@@ -320,52 +469,48 @@ export const Settings: React.FC = () => {
     }
   }
 
+  const getCurrentConfig = (): ThemeConfig => buildConfig()
+
   // Trigger live preview when any appearance control changes
   const applyLivePreview = (overrides?: Partial<ThemeConfig>) => {
     const base = getCurrentConfig()
     const merged = { ...base, ...overrides }
-    applyTheme(merged)
+    applyTheme(merged, false)
   }
 
-  // Check OmniOTP Gateway Health via POST request
+  // Check OmniOTP Gateway Health without dispatching a real OTP
   const handleCheckHealth = async () => {
     if (!omniOtpApiUrl.trim()) {
       setHealthStatus({ status: 'err', message: 'OmniOTP API URL is empty. Please enter your service URL.' })
       return
     }
     setCheckingHealth(true)
+    const base = omniOtpApiUrl.trim().replace(/\/+$/, '')
+    let lastError = 'Could not reach OmniOTP server.'
+
     try {
-      const url = omniOtpApiUrl.trim().replace(/\/+$/, '') + '/api/v1/otp/send'
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'x-api-key': omniOtpApiKey.trim(),
-        },
-        body: JSON.stringify({
-          phone: '+919999999999',
-          app_name: omniOtpAppName.trim() || 'RWash',
-        }),
-      })
-
-      const data = await res.json().catch(() => ({}))
-
-      if (res.ok || data?.success || data?.session_id) {
-        setHealthStatus({
-          status: 'ok',
-          message: 'OmniOTP Server connected successfully via POST request! Ready to dispatch SMS.',
+      for (const path of ['/api/v1/health', '/health']) {
+        const res = await fetch(base + path, {
+          method: 'GET',
+          headers: {
+            'Accept': 'application/json',
+            'x-api-key': omniOtpApiKey.trim(),
+          },
         })
-      } else {
-        setHealthStatus({
-          status: 'err',
-          message: data?.error || data?.message || `OmniOTP server responded with status ${res.status}`,
-        })
+        if (res.ok) {
+          setHealthStatus({
+            status: 'ok',
+            message: 'OmniOTP Server is reachable and healthy.',
+          })
+          return
+        }
+        lastError = `OmniOTP server responded with status ${res.status}`
       }
+      setHealthStatus({ status: 'err', message: lastError })
     } catch (err: any) {
       setHealthStatus({
         status: 'err',
-        message: `Connection failed: ${err?.message || 'Could not reach OmniOTP server.'}`,
+        message: `Connection failed: ${err?.message || lastError}`,
       })
     } finally {
       setCheckingHealth(false)
@@ -476,18 +621,31 @@ export const Settings: React.FC = () => {
     setSaving(true)
     try {
       const finalConfig = getCurrentConfig()
+      const isApp = platform === 'app'
 
+      // Website and Android App keep separate theme configs in the same DB row.
+      // Saving app settings never overwrites the live website theme (and vice versa).
       const updatedSocialLinks = {
         ...socialLinks,
+        active_platform: platform,
         tagline: tagline.trim(),
         favicon_url: faviconUrl.trim() || logoUrl.trim(),
-        theme_color: themePreset,
-        theme_config: finalConfig,
+        ...(isApp ? {} : {
+          theme_color: themePreset,
+          theme_config: finalConfig,
+          custom_colors: customColors,
+        }),
+        app_theme_color: isApp ? themePreset : socialLinks?.app_theme_color,
+        app_theme_config: isApp ? finalConfig : socialLinks?.app_theme_config,
+        app_custom_colors: isApp ? customColors : socialLinks?.app_custom_colors,
         upi_id: upiId.trim(),
+        captcha: {
+          enabled: Boolean(captchaSiteKey.trim() && captchaSecretKey.trim()),
+          site_key: captchaSiteKey.trim(),
+        },
         omni_otp: {
           enabled: omniOtpEnabled,
           api_url: omniOtpApiUrl.trim(),
-          api_key: omniOtpApiKey.trim(),
           app_name: omniOtpAppName.trim(),
           message_template: smsTemplate.trim(),
         },
@@ -508,9 +666,26 @@ export const Settings: React.FC = () => {
 
       if (error) throw error
 
+      const { error: secureError } = await supabase.from('secure_settings').upsert([
+        { key: 'omni_api_key', value: omniOtpApiKey.trim(), updated_at: new Date().toISOString() },
+        { key: 'omni_api_url', value: omniOtpApiUrl.trim(), updated_at: new Date().toISOString() },
+        { key: 'omni_app_name', value: omniOtpAppName.trim(), updated_at: new Date().toISOString() },
+        { key: 'captcha_secret_key', value: captchaSecretKey.trim(), updated_at: new Date().toISOString() },
+      ])
+      if (secureError) throw secureError
+
+      clearSettingsCache()
+      setSettingsCache({
+        ...((await getSettings(true)) || { id: 1 }),
+        business_name: businessName.trim(),
+        logo_url: logoUrl.trim() || null,
+        social_links: updatedSocialLinks,
+      } as any)
+      window.dispatchEvent(new Event('rwash:settings-updated'))
+
       // Apply locally and update page title/favicon
       applyTheme(finalConfig)
-      document.title = `${businessName.trim()} – Admin Control Panel`
+      document.title = `${businessName.trim()} â€“ Admin Control Panel`
       if (logoUrl) {
         let fav = document.querySelector("link[rel*='icon']") as HTMLLinkElement
         if (!fav) {
@@ -521,7 +696,7 @@ export const Settings: React.FC = () => {
         fav.href = faviconUrl.trim() || logoUrl.trim()
       }
 
-      showToast('All Settings, Dynamic Themes, Typography, Card Styles & SMS Config saved successfully!', 'success')
+      showToast(`${isApp ? 'Android App' : 'Website'} theme, typography, card styles & SMS config saved. The other platform is unchanged.`, 'success')
     } catch (err: any) {
       showToast('Failed to save settings: ' + err.message, 'error')
     } finally {
@@ -529,480 +704,443 @@ export const Settings: React.FC = () => {
     }
   }
 
+  const handleAvatarUpload = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      showToast('Please choose an image', 'warning')
+      return
+    }
+    setUploadingAvatar(true)
+    try {
+      const { file: compressed } = await compressImage(file, { maxWidth: 320, maxHeight: 320, maxSizeMB: 0.3 })
+      const ext = compressed.name.split('.').pop() || 'webp'
+      const path = `avatars/admin_${Date.now()}.${ext}`
+      const { error } = await supabase.storage.from('rwash-images').upload(path, compressed, { contentType: compressed.type, upsert: true })
+      if (error) throw error
+      const { data } = supabase.storage.from('rwash-images').getPublicUrl(path)
+      setAdminAvatar(data.publicUrl)
+      showToast('Profile image uploaded â€” click Save Admin Profile', 'success')
+    } catch (err: any) {
+      showToast(err.message ?? 'Upload failed', 'error')
+    } finally {
+      setUploadingAvatar(false)
+    }
+  }
+
+  const handleAdminSave = async () => {
+    setAdminSaving(true)
+    try {
+      await saveAdminProfile({ display_name: adminName.trim() || 'Admin', avatar_url: adminAvatar })
+      showToast('Admin profile saved', 'success')
+    } catch (err: any) {
+      showToast(err.message ?? 'Could not save admin profile', 'error')
+    } finally {
+      setAdminSaving(false)
+    }
+  }
+
   if (loading) {
     return (
-      <div className="py-24 flex flex-col items-center justify-center gap-3">
-        <Spinner size="large" />
-        <p className="text-xs font-semibold text-slate-500">Loading Brand & System Settings...</p>
+      <div className="flex flex-col items-center justify-center gap-3 py-24">
+        <Spinner size="lg" aria-label="Loading settings" />
+        <p className="text-body-2-medium text-text-secondary">Loading Brand &amp; System Settings...</p>
       </div>
     )
   }
 
+  const cardClass = 'rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs'
+  const paddedCardClass = cx(cardClass, 'sm:p-8')
+  const sectionTitleClass = 'flex items-center gap-2 text-title-3-semibold text-text-primary'
+  const labelClass = 'text-body-2-semibold text-text-secondary'
+  const fieldClass = 'w-full'
+
   return (
-    <div className="max-w-6xl mx-auto space-y-8 animate-fade-in font-sans pb-20">
-      
+    <div className="animate-fade-in mx-auto max-w-6xl space-y-8 pb-20 font-sans">
+
       {/* Page Header */}
-      <div className="border-b border-[#E6CBB2] dark:border-[#52270D] pb-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight flex items-center gap-2">
-            <Palette className="h-6 w-6 text-[#8C471E] dark:text-[#E69D62]" />
-            Brand, Theme, Typography & SMS Control Center
+      <div className="flex flex-col gap-4 border-b border-separator-border pb-5 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className={cx(sectionTitleClass, 'text-title-1-semibold')}>
+            <RiPaletteLine className="size-6 text-foreground-icon-secondary" aria-hidden />
+            Brand, Theme, Typography &amp; SMS Control Center
           </h1>
-          <p className="text-xs text-[#542E16] dark:text-[#E8C8AE] font-semibold mt-1">
-            Dynamic light & dark colors for every element, custom fonts, card styling, and SMS HTTP OTP Gateway synced across Client & Admin.
+          <p className="text-body-2-medium text-text-secondary">
+            Editing <strong className="uppercase">{platform === 'app' ? 'Android App' : 'Website'}</strong> appearance. Use the switch in the top bar to edit the other platform â€” its settings stay untouched.
           </p>
         </div>
 
-        <button
+        <Button
+          variant="primary"
+          className="self-start md:self-auto"
+          leadingIcon={RiSaveLine}
           onClick={handleFormSubmit}
           disabled={saving || uploadingLogo}
-          className="px-6 py-3 bg-[#8C471E] dark:bg-[#A65D2E] hover:opacity-90 active:scale-[0.98] text-white font-black text-xs uppercase tracking-wider rounded-2xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer self-start md:self-auto"
         >
-          <Save className="h-4 w-4" />
-          <span>{saving ? 'Saving...' : 'Save All Settings'}</span>
-        </button>
+          {saving ? 'Saving...' : 'Save All Settings'}
+        </Button>
       </div>
 
       <form onSubmit={handleFormSubmit} className="space-y-8">
 
-        {/* ══════════════════════════════════════════════════════════════════════════
-            1. DYNAMIC COLOR PALETTE FOR EVERY ELEMENT
-        ══════════════════════════════════════════════════════════════════════════ */}
-        <div className="bg-white dark:bg-[#210E04] p-6 sm:p-8 rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] shadow-sm space-y-6">
-          <div className="border-b border-[#E6CBB2]/50 dark:border-[#52270D]/50 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-[#3D1E0B] dark:text-[#FFF5EB] flex items-center gap-2 tracking-tight">
-                <Palette className="h-5 w-5 text-[#8C471E] dark:text-[#E69D62]" />
-                Brand Color Palette (Every Element Dynamic)
-              </h2>
-              <p className="text-xs text-[#542E16] dark:text-[#E8C8AE] font-medium mt-1">
-                Pick a luxury preset or customize exact hex colors for primary, page background, card surfaces, borders, text, header & sidebar.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className="text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full border"
-                style={{ backgroundColor: lightPrimary + '14', color: lightPrimary, borderColor: lightPrimary + '30' }}
+        {/* Admin profile â€” stored in its own DB table and shared by header/sidebar */}
+        <div className={cardClass}>
+          <div className="mb-4 flex items-center gap-2">
+            <h3 className="text-caption-1-semibold uppercase tracking-wider text-text-primary">Admin Profile</h3>
+          </div>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <label className="relative size-16 shrink-0 cursor-pointer overflow-hidden rounded-2xl border-2 border-border-button-default bg-background-tertiary-default">
+              <Avatar
+                size="lg"
+                className="size-full rounded-2xl"
+                src={adminAvatar || undefined}
+                initials={(adminName || 'A').slice(0, 1).toUpperCase()}
+              />
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => { const file = e.target.files?.[0]; if (file) handleAvatarUpload(file); e.target.value = '' }}
+              />
+              {uploadingAvatar && (
+                <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-body-2-semibold text-text-white">
+                  Uploading
+                </span>
+              )}
+            </label>
+            <div className="flex w-full flex-1 flex-col gap-2">
+              <Input
+                aria-label="Admin name"
+                className={fieldClass}
+                value={adminName}
+                onChange={setAdminName}
+                placeholder="Admin name"
+              />
+              <Button
+                variant="primary"
+                size="small"
+                type="button"
+                className="self-start"
+                onClick={handleAdminSave}
+                disabled={adminSaving}
               >
-                Active: {themePreset}
-              </span>
+                {adminSaving ? 'Savingâ€¦' : 'Save Admin Profile'}
+              </Button>
             </div>
           </div>
+        </div>
 
-          {/* Preset Swatches */}
-          <div className="space-y-3">
-            <label className="block text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-widest">
-              Quick Luxury Presets
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-              {Object.entries(THEME_PRESETS).map(([key, preset]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => handleSelectPreset(key)}
-                  style={
-                    themePreset === key
-                      ? { borderColor: preset.light.primary, backgroundColor: preset.light.bg, boxShadow: `0 0 0 3px ${preset.light.primary}26` }
-                      : undefined
-                  }
-                  className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex flex-col justify-between gap-3 ${
-                    themePreset === key
-                      ? 'shadow-md'
-                      : 'border-slate-200 dark:border-[#52270D] hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-[#1A0B04]'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span 
-                      className="w-4 h-4 rounded-full shadow-xs border border-white" 
-                      style={{ backgroundColor: preset.light.primary }}
-                    />
-                    <span 
-                      className="w-4 h-4 rounded-full shadow-xs border border-white" 
-                      style={{ backgroundColor: preset.dark.bg }}
-                    />
-                    <span
-                      className="ml-auto h-5 px-1.5 rounded-md text-[9px] font-bold uppercase tracking-wider flex items-center"
-                      style={{ backgroundColor: preset.light.primary, color: '#fff' }}
-                    >
-                      Aa
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-[#3D1E0B] dark:text-[#FFF5EB] truncate">
-                      {preset.presetName}
-                    </span>
-                    {themePreset === key && <Check className="h-3.5 w-3.5 shrink-0" style={{ color: preset.light.primary }} />}
-                  </div>
-                </button>
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+            COLOR PALETTE â€” four manual hex codes with live preview
+        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <div className={cx(paddedCardClass, 'space-y-6')}>
+
+          {/* Four palette codes with a live visual preview â€” saved to the active platform in DB */}
+          <div className="space-y-5 rounded-2xl border border-border-button-default bg-background-secondary-default p-5">
+            <div className="border-b border-separator-border pb-3">
+              <h3 className={cx(sectionTitleClass, 'text-body-medium')}>
+                <RiPaletteLine className="size-4 text-foreground-icon-secondary" aria-hidden />
+                Palette Codes â€” {platform === 'app' ? 'Android App' : 'Website'}
+              </h3>
+              <p className="mt-1 text-body-2-medium text-text-secondary">
+                Type any 6-digit hex code. The preview updates instantly and the values are saved in the database for this platform only.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { label: 'Brand / Buttons', fallback: lightPrimary },
+                { label: 'Page Background', fallback: lightBg },
+                { label: 'Card Surface', fallback: lightCard },
+                { label: 'Accent', fallback: lightAccent },
+              ].map((slot, idx) => (
+                <CustomColorField
+                  key={slot.label}
+                  label={`${idx + 1}. ${slot.label}`}
+                  value={customColors?.[idx] || slot.fallback}
+                  onChange={(v) => {
+                    const base = customColors || [lightPrimary, lightBg, lightCard, lightAccent]
+                    const next = [...base]
+                    next[idx] = v
+                    setThemePreset('Custom')
+                    setCustomColors(next)
+                    applyTheme(buildConfig(next), false)
+                  }}
+                />
               ))}
             </div>
+
+            {/* Live preview â€” shows exactly how the four codes work together */}
+            {(() => {
+              const [brand = lightPrimary, bg = lightBg, card = lightCard, accent = lightAccent] = customColors || []
+              return (
+                <div className="overflow-hidden rounded-2xl border border-border-button-default" style={{ backgroundColor: bg }}>
+                  <div className="flex items-center justify-between gap-3 px-4 py-3" style={{ borderBottom: `1px solid ${accent}55` }}>
+                    <span className="text-body-2-semibold uppercase tracking-wider" style={{ color: textOn(bg) }}>Live Preview</span>
+                    <span className="rounded-full px-2 py-0.5 text-body-2-semibold" style={{ backgroundColor: accent, color: textOn(accent) }}>Accent</span>
+                  </div>
+                  <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+                    <div className="flex-1 rounded-xl p-4 shadow-xs" style={{ backgroundColor: card, color: textOn(card), border: `1px solid ${accent}44` }}>
+                      <p className="text-body-medium font-bold">Card Surface</p>
+                      <p className="mt-1 text-body-2-regular opacity-80">Text stays readable on your chosen background.</p>
+                    </div>
+                    <Button
+                      variant="primary"
+                      className="uppercase tracking-wide"
+                      leadingIcon={RiPaletteLine}
+                      style={{ backgroundColor: brand, color: textOn(brand) }}
+                    >
+                      Primary Button
+                    </Button>
+                  </div>
+                </div>
+              )
+            })()}
           </div>
 
           {/* Primary & Background Color Pickers (Core) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-            
-            {/* Light Mode Box */}
-            <div className="p-5 rounded-2xl bg-[#FFF8F0] dark:bg-[#1A0B04] border border-[#E6CBB2] dark:border-[#52270D] space-y-4">
-              <div className="flex items-center justify-between border-b border-[#E6CBB2]/50 dark:border-[#52270D]/50 pb-2">
-                <span className="text-xs font-black uppercase tracking-wider text-[#3D1E0B] dark:text-[#FFF5EB] flex items-center gap-1.5">
-                  <Sun className="h-4 w-4 text-amber-500" /> Light Mode (Day Theme)
+          <div className="grid grid-cols-1 gap-6 pt-2 md:grid-cols-2">
+            <div className="space-y-4 rounded-2xl border border-border-button-default bg-background-secondary-default p-5">
+              <div className="flex items-center justify-between gap-2 border-b border-separator-border pb-2">
+                <span className={cx(sectionTitleClass, 'text-body-medium')}>
+                  <RiSunLine className="size-4 text-foreground-icon-secondary" aria-hidden />
+                  Light Mode (Day Theme)
                 </span>
-                <span className="text-[10px] text-slate-500 font-bold">Base Canvas</span>
+                <span className="text-body-2-semibold text-text-tertiary">Base Canvas</span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Primary Brand Color
-                  </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <span className={labelClass}>Primary Brand Color</span>
                   <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={lightPrimary}
-                      onChange={(e) => {
+                    <ColorWell
+                      color={lightPrimary}
+                      aria-label="Primary Brand Color"
+                      wellClassName="size-9 rounded-xl"
+                      onChange={(color) => {
                         setThemePreset('Custom')
-                        setLightPrimary(e.target.value)
-                        setLightBtn(e.target.value)
-                        applyLivePreview({ light: { ...getCurrentConfig().light, primary: e.target.value, btn: e.target.value } })
+                        setLightPrimary(color)
+                        setLightBtn(color)
+                        applyLivePreview({ light: { ...getCurrentConfig().light, primary: color, btn: color } })
                       }}
-                      className="w-9 h-9 rounded-xl border border-slate-300 cursor-pointer p-0.5 bg-white shrink-0"
                     />
-                    <input
-                      type="text"
+                    <Input
+                      aria-label="Primary Brand Color hex"
                       value={lightPrimary}
-                      onChange={(e) => {
+                      onChange={(value) => {
                         setThemePreset('Custom')
-                        setLightPrimary(e.target.value)
-                        setLightBtn(e.target.value)
-                        applyLivePreview({ light: { ...getCurrentConfig().light, primary: e.target.value, btn: e.target.value } })
+                        setLightPrimary(value)
+                        setLightBtn(value)
+                        applyLivePreview({ light: { ...getCurrentConfig().light, primary: value, btn: value } })
                       }}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-[#120702] border border-slate-300 dark:border-[#52270D] rounded-xl text-xs font-mono font-bold"
+                      className="min-w-0 flex-1 font-mono"
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Page Background
-                  </label>
+                <div className="space-y-1">
+                  <span className={labelClass}>Button Text Color</span>
                   <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={lightBg}
-                      onChange={(e) => {
-                        setThemePreset('Custom')
-                        setLightBg(e.target.value)
-                        applyLivePreview({ light: { ...getCurrentConfig().light, bg: e.target.value } })
+                    <ColorWell
+                      color={lightBtnText}
+                      aria-label="Button Text Color"
+                      wellClassName="size-9 rounded-xl"
+                      onChange={(color) => {
+                        setLightBtnText(color)
+                        applyLivePreview({ light: { ...getCurrentConfig().light, btnText: color } })
                       }}
-                      className="w-9 h-9 rounded-xl border border-slate-300 cursor-pointer p-0.5 bg-white shrink-0"
                     />
-                    <input
-                      type="text"
-                      value={lightBg}
-                      onChange={(e) => {
+                    <span className="font-mono text-body-2-semibold text-text-secondary">{lightBtnText}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className={labelClass}>Page Background</span>
+                  <div className="flex items-center gap-2">
+                    <ColorWell
+                      color={lightBg}
+                      aria-label="Page Background"
+                      wellClassName="size-9 rounded-xl"
+                      onChange={(color) => {
                         setThemePreset('Custom')
-                        setLightBg(e.target.value)
-                        applyLivePreview({ light: { ...getCurrentConfig().light, bg: e.target.value } })
+                        setLightBg(color)
+                        applyLivePreview({ light: { ...getCurrentConfig().light, bg: color } })
                       }}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-[#120702] border border-slate-300 dark:border-[#52270D] rounded-xl text-xs font-mono font-bold"
+                    />
+                    <Input
+                      aria-label="Page Background hex"
+                      value={lightBg}
+                      onChange={(value) => {
+                        setThemePreset('Custom')
+                        setLightBg(value)
+                        applyLivePreview({ light: { ...getCurrentConfig().light, bg: value } })
+                      }}
+                      className="min-w-0 flex-1 font-mono"
                     />
                   </div>
                 </div>
               </div>
             </div>
-
-            {/* Dark Mode Box */}
-            <div className="p-5 rounded-2xl bg-[#170903] border border-[#52270D] space-y-4">
-              <div className="flex items-center justify-between border-b border-[#52270D]/50 pb-2">
-                <span className="text-xs font-black uppercase tracking-wider text-[#FFF5EB] flex items-center gap-1.5">
-                  <Moon className="h-4 w-4 text-indigo-400" /> Dark Mode (Night Theme)
-                </span>
-                <span className="text-[10px] text-slate-400 font-bold">Base Canvas</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    Primary Accent Color
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={darkPrimary}
-                      onChange={(e) => {
-                        setThemePreset('Custom')
-                        setDarkPrimary(e.target.value)
-                        setDarkBtn(e.target.value)
-                        applyLivePreview({ dark: { ...getCurrentConfig().dark, primary: e.target.value, btn: e.target.value } })
-                      }}
-                      className="w-9 h-9 rounded-xl border border-slate-600 cursor-pointer p-0.5 bg-slate-900 shrink-0"
-                    />
-                    <input
-                      type="text"
-                      value={darkPrimary}
-                      onChange={(e) => {
-                        setThemePreset('Custom')
-                        setDarkPrimary(e.target.value)
-                        setDarkBtn(e.target.value)
-                        applyLivePreview({ dark: { ...getCurrentConfig().dark, primary: e.target.value, btn: e.target.value } })
-                      }}
-                      className="w-full px-2.5 py-1.5 bg-[#120702] border border-[#52270D] rounded-xl text-xs font-mono font-bold text-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    Page Background
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={darkBg}
-                      onChange={(e) => {
-                        setThemePreset('Custom')
-                        setDarkBg(e.target.value)
-                        applyLivePreview({ dark: { ...getCurrentConfig().dark, bg: e.target.value } })
-                      }}
-                      className="w-9 h-9 rounded-xl border border-slate-600 cursor-pointer p-0.5 bg-slate-900 shrink-0"
-                    />
-                    <input
-                      type="text"
-                      value={darkBg}
-                      onChange={(e) => {
-                        setThemePreset('Custom')
-                        setDarkBg(e.target.value)
-                        applyLivePreview({ dark: { ...getCurrentConfig().dark, bg: e.target.value } })
-                      }}
-                      className="w-full px-2.5 py-1.5 bg-[#120702] border border-[#52270D] rounded-xl text-xs font-mono font-bold text-white"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
           </div>
 
           {/* Toggle for Advanced Element Colors */}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={() => setShowAdvancedColors(!showAdvancedColors)}
-              className="text-xs font-extrabold flex items-center gap-1.5 text-[#8C471E] dark:text-[#E69D62] hover:underline cursor-pointer"
+          <Accordion
+            variant="contained"
+            expandedKeys={showAdvancedColors ? new Set(['advanced']) : new Set()}
+            onExpandedChange={(keys) => setShowAdvancedColors(keys.has('advanced'))}
+          >
+            <AccordionItem
+              id="advanced"
+              title={showAdvancedColors ? 'Hide Advanced Element Colors' : 'Customize Individual Elements (Cards, Borders, Text, Header, Sidebar)'}
+              description="Fine-grained control over every surface of the active platform."
             >
-              <Sliders className="h-3.5 w-3.5" />
-              <span>{showAdvancedColors ? 'Hide Advanced Element Colors' : 'Customize Individual Elements (Cards, Borders, Text, Header, Sidebar)'}</span>
-              {showAdvancedColors ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </button>
-          </div>
-
-          {/* Advanced Element Pickers (Card, Border, Text Primary, Secondary, Header, Sidebar) */}
-          {showAdvancedColors && (
-            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] space-y-6 animate-fade-in">
-              <h3 className="text-xs font-black uppercase tracking-wider text-[#3D1E0B] dark:text-[#FFF5EB]">
-                Fine-Grained Element Color Controls
-              </h3>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                
-                {/* Advanced Light Elements */}
+              <div className="grid grid-cols-1 gap-6">
                 <div className="space-y-3">
-                  <span className="text-[11px] font-bold text-amber-600 flex items-center gap-1">
-                    <Sun className="h-3.5 w-3.5" /> Light Mode Elements
+                  <span className="flex items-center gap-1 text-body-2-semibold text-text-secondary">
+                    <RiSunLine className="size-3.5" aria-hidden /> Page Elements
                   </span>
-
-                  <div className="grid grid-cols-2 gap-3 text-[11px]">
-                    <div>
-                      <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Card / Surface</label>
-                      <input type="color" value={lightCard} onChange={(e) => { setLightCard(e.target.value); applyLivePreview({ light: { ...getCurrentConfig().light, card: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Border Color</label>
-                      <input type="color" value={lightBorder} onChange={(e) => { setLightBorder(e.target.value); applyLivePreview({ light: { ...getCurrentConfig().light, border: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Heading Text</label>
-                      <input type="color" value={lightTextPrimary} onChange={(e) => { setLightTextPrimary(e.target.value); applyLivePreview({ light: { ...getCurrentConfig().light, textPrimary: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Body Text</label>
-                      <input type="color" value={lightTextSecondary} onChange={(e) => { setLightTextSecondary(e.target.value); applyLivePreview({ light: { ...getCurrentConfig().light, textSecondary: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Header Background</label>
-                      <input type="color" value={lightHeaderBg} onChange={(e) => { setLightHeaderBg(e.target.value); applyLivePreview({ light: { ...getCurrentConfig().light, headerBg: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-600 dark:text-slate-400 font-semibold mb-1">Sidebar Background</label>
-                      <input type="color" value={lightSidebarBg} onChange={(e) => { setLightSidebarBg(e.target.value); applyLivePreview({ light: { ...getCurrentConfig().light, sidebarBg: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {[
+                      { label: 'Card / Surface', value: lightCard, set: setLightCard, key: 'card' as const },
+                      { label: 'Border Color', value: lightBorder, set: setLightBorder, key: 'border' as const },
+                      { label: 'Heading Text', value: lightTextPrimary, set: setLightTextPrimary, key: 'textPrimary' as const },
+                      { label: 'Body Text', value: lightTextSecondary, set: setLightTextSecondary, key: 'textSecondary' as const },
+                      { label: 'Header Background', value: lightHeaderBg, set: setLightHeaderBg, key: 'headerBg' as const },
+                      { label: 'Sidebar Background', value: lightSidebarBg, set: setLightSidebarBg, key: 'sidebarBg' as const },
+                    ].map((item) => (
+                      <div key={item.label} className="space-y-1">
+                        <span className={labelClass}>{item.label}</span>
+                        <ColorWell
+                          color={item.value}
+                          aria-label={item.label}
+                          onChange={(color) => {
+                            item.set(color)
+                            applyLivePreview({ light: { ...getCurrentConfig().light, [item.key]: color } })
+                          }}
+                        />
+                      </div>
+                    ))}
                   </div>
                 </div>
-
-                {/* Advanced Dark Elements */}
-                <div className="space-y-3">
-                  <span className="text-[11px] font-bold text-indigo-400 flex items-center gap-1">
-                    <Moon className="h-3.5 w-3.5" /> Dark Mode Elements
-                  </span>
-
-                  <div className="grid grid-cols-2 gap-3 text-[11px]">
-                    <div>
-                      <label className="block text-slate-400 font-semibold mb-1">Card / Surface</label>
-                      <input type="color" value={darkCard} onChange={(e) => { setDarkCard(e.target.value); applyLivePreview({ dark: { ...getCurrentConfig().dark, card: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 font-semibold mb-1">Border Color</label>
-                      <input type="color" value={darkBorder} onChange={(e) => { setDarkBorder(e.target.value); applyLivePreview({ dark: { ...getCurrentConfig().dark, border: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 font-semibold mb-1">Heading Text</label>
-                      <input type="color" value={darkTextPrimary} onChange={(e) => { setDarkTextPrimary(e.target.value); applyLivePreview({ dark: { ...getCurrentConfig().dark, textPrimary: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 font-semibold mb-1">Body Text</label>
-                      <input type="color" value={darkTextSecondary} onChange={(e) => { setDarkTextSecondary(e.target.value); applyLivePreview({ dark: { ...getCurrentConfig().dark, textSecondary: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 font-semibold mb-1">Header Background</label>
-                      <input type="color" value={darkHeaderBg} onChange={(e) => { setDarkHeaderBg(e.target.value); applyLivePreview({ dark: { ...getCurrentConfig().dark, headerBg: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                    <div>
-                      <label className="block text-slate-400 font-semibold mb-1">Sidebar Background</label>
-                      <input type="color" value={darkSidebarBg} onChange={(e) => { setDarkSidebarBg(e.target.value); applyLivePreview({ dark: { ...getCurrentConfig().dark, sidebarBg: e.target.value } }) }} className="w-8 h-8 rounded border p-0.5 cursor-pointer" />
-                    </div>
-                  </div>
-                </div>
-
               </div>
-            </div>
-          )}
+            </AccordionItem>
+          </Accordion>
         </div>
 
-        {/* ══════════════════════════════════════════════════════════════════════════
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
             2. DYNAMIC TYPOGRAPHY (FONTS, SCALE, LETTER SPACING)
-        ══════════════════════════════════════════════════════════════════════════ */}
-        <div className="bg-white dark:bg-[#210E04] p-6 sm:p-8 rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] shadow-sm space-y-6">
-          <div className="border-b border-[#E6CBB2]/50 dark:border-[#52270D]/50 pb-4">
-            <h2 className="text-base font-bold text-[#3D1E0B] dark:text-[#FFF5EB] flex items-center gap-2 tracking-tight">
-              <Type className="h-5 w-5 text-[#8C471E] dark:text-[#E69D62]" />
-              Typography & Font Family (Dynamic Google Fonts)
+        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <div className={cx(paddedCardClass, 'space-y-6')}>
+          <div className="border-b border-separator-border pb-4">
+            <h2 className={sectionTitleClass}>
+              <RiSettings6Line className="size-5 text-foreground-icon-secondary" aria-hidden />
+              Typography &amp; Font Family (Dynamic Google Fonts)
             </h2>
-            <p className="text-xs text-[#542E16] dark:text-[#E8C8AE] font-medium mt-1">
+            <p className="mt-1 text-body-2-medium text-text-secondary">
               Choose fonts for headings and body content. Automatically loads web fonts and applies across both Client and Admin interfaces.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            
-            {/* Heading Font */}
-            <div>
-              <label className="block text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                Heading Font Family
-              </label>
-              <select
-                value={headingFont}
-                onChange={(e) => {
-                  setHeadingFont(e.target.value)
-                  applyLivePreview({ typography: { ...getCurrentConfig().typography!, headingFont: e.target.value } })
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1">
+              <span className={labelClass}>Heading Font Family</span>
+              <Select
+                aria-label="Heading Font Family"
+                className={fieldClass}
+                selectedKey={headingFont}
+                onSelectionChange={(key) => {
+                  const value = String(key)
+                  setHeadingFont(value)
+                  applyLivePreview({ typography: { ...getCurrentConfig().typography!, headingFont: value } })
                 }}
-                className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
               >
                 {AVAILABLE_HEADING_FONTS.map((font) => (
-                  <option key={font} value={font}>{font}</option>
+                  <SelectItem key={font} id={font}>{font}</SelectItem>
                 ))}
-              </select>
+              </Select>
             </div>
 
-            {/* Body Font */}
-            <div>
-              <label className="block text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                Body Font Family
-              </label>
-              <select
-                value={bodyFont}
-                onChange={(e) => {
-                  setBodyFont(e.target.value)
-                  applyLivePreview({ typography: { ...getCurrentConfig().typography!, bodyFont: e.target.value } })
+            <div className="space-y-1">
+              <span className={labelClass}>Body Font Family</span>
+              <Select
+                aria-label="Body Font Family"
+                className={fieldClass}
+                selectedKey={bodyFont}
+                onSelectionChange={(key) => {
+                  const value = String(key)
+                  setBodyFont(value)
+                  applyLivePreview({ typography: { ...getCurrentConfig().typography!, bodyFont: value } })
                 }}
-                className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
               >
                 {AVAILABLE_BODY_FONTS.map((font) => (
-                  <option key={font} value={font}>{font}</option>
+                  <SelectItem key={font} id={font}>{font}</SelectItem>
                 ))}
-              </select>
+              </Select>
             </div>
 
-            {/* Font Scale */}
-            <div>
-              <label className="block text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                Text Scaling
-              </label>
-              <select
-                value={fontScale}
-                onChange={(e) => {
-                  const val = e.target.value as any
+            <div className="space-y-1">
+              <span className={labelClass}>Text Scaling</span>
+              <Select
+                aria-label="Text Scaling"
+                className={fieldClass}
+                selectedKey={fontScale}
+                onSelectionChange={(key) => {
+                  const val = key as any
                   setFontScale(val)
                   applyLivePreview({ typography: { ...getCurrentConfig().typography!, fontScale: val } })
                 }}
-                className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
               >
-                <option value="compact">Compact (92%)</option>
-                <option value="normal">Standard (100%)</option>
-                <option value="spacious">Spacious (108%)</option>
-              </select>
+                <SelectItem id="compact">Compact (92%)</SelectItem>
+                <SelectItem id="normal">Standard (100%)</SelectItem>
+                <SelectItem id="spacious">Spacious (108%)</SelectItem>
+              </Select>
             </div>
 
-            {/* Heading Weight & Tracking */}
-            <div>
-              <label className="block text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                Heading Weight & Tracking
-              </label>
+            <div className="space-y-1">
+              <span className={labelClass}>Heading Weight &amp; Tracking</span>
               <div className="flex gap-2">
-                <select
-                  value={headingWeight}
-                  onChange={(e) => {
-                    const val = e.target.value as any
+                <Select
+                  aria-label="Heading Weight"
+                  selectedKey={headingWeight}
+                  onSelectionChange={(key) => {
+                    const val = key as any
                     setHeadingWeight(val)
                     applyLivePreview({ typography: { ...getCurrentConfig().typography!, headingWeight: val } })
                   }}
-                  className="w-1/2 px-2.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold cursor-pointer"
                 >
-                  <option value="700">Bold 700</option>
-                  <option value="800">ExtraBold 800</option>
-                  <option value="900">Black 900</option>
-                </select>
-                <select
-                  value={letterSpacing}
-                  onChange={(e) => {
-                    const val = e.target.value as any
+                  <SelectItem id="700">Bold 700</SelectItem>
+                  <SelectItem id="800">ExtraBold 800</SelectItem>
+                  <SelectItem id="900">Black 900</SelectItem>
+                </Select>
+                <Select
+                  aria-label="Letter Spacing"
+                  selectedKey={letterSpacing}
+                  onSelectionChange={(key) => {
+                    const val = key as any
                     setLetterSpacing(val)
                     applyLivePreview({ typography: { ...getCurrentConfig().typography!, letterSpacing: val } })
                   }}
-                  className="w-1/2 px-2.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold cursor-pointer"
                 >
-                  <option value="tight">Tight</option>
-                  <option value="normal">Normal</option>
-                  <option value="wide">Wide</option>
-                </select>
+                  <SelectItem id="tight">Tight</SelectItem>
+                  <SelectItem id="normal">Normal</SelectItem>
+                  <SelectItem id="wide">Wide</SelectItem>
+                </Select>
               </div>
             </div>
-
           </div>
 
           {/* Live Typography Preview Box */}
-          <div 
-            className="p-5 rounded-2xl border space-y-2 transition-colors"
+          <div
+            className="space-y-2 rounded-2xl border p-5 transition-colors"
             style={{ backgroundColor: lightBg, borderColor: lightBorder }}
           >
-            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Live Typography Preview</span>
-            <h4 
-              className="text-xl font-black"
+            <span className="text-body-2-semibold uppercase tracking-widest text-text-tertiary">Live Typography Preview</span>
+            <h4
+              className="text-title-2-bold"
               style={{ fontFamily: `"${headingFont}", sans-serif`, color: lightTextPrimary }}
             >
               The Art of Premium Doorstep Detailing
             </h4>
-            <p 
-              className="text-xs leading-relaxed"
+            <p
+              className="text-body-2-regular leading-relaxed"
               style={{ fontFamily: `"${bodyFont}", sans-serif`, color: lightTextSecondary }}
             >
               RWash delivers showroom finish right at your home or office parking with eco-friendly steam gloss wash and certified ceramic coat protection.
@@ -1010,112 +1148,98 @@ export const Settings: React.FC = () => {
           </div>
         </div>
 
-        {/* ══════════════════════════════════════════════════════════════════════════
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
             3. DYNAMIC CARD STYLING (CORNER RADIUS, BORDER, SHADOW, GLASSMORPHISM)
-        ══════════════════════════════════════════════════════════════════════════ */}
-        <div className="bg-white dark:bg-[#210E04] p-6 sm:p-8 rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] shadow-sm space-y-6">
-          <div className="border-b border-[#E6CBB2]/50 dark:border-[#52270D]/50 pb-4">
-            <h2 className="text-base font-bold text-[#3D1E0B] dark:text-[#FFF5EB] flex items-center gap-2 tracking-tight">
-              <Square className="h-5 w-5 text-[#8C471E] dark:text-[#E69D62]" />
-              Card & Container Styling (Dynamic Curves, Borders & Shadows)
+        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <div className={cx(paddedCardClass, 'space-y-6')}>
+          <div className="border-b border-separator-border pb-4">
+            <h2 className={sectionTitleClass}>
+              <RiSettings6Line className="size-5 text-foreground-icon-secondary" aria-hidden />
+              Card &amp; Container Styling (Dynamic Curves, Borders &amp; Shadows)
             </h2>
-            <p className="text-xs text-[#542E16] dark:text-[#E8C8AE] font-medium mt-1">
+            <p className="mt-1 text-body-2-medium text-text-secondary">
               Customize the shape, border thickness, ambient shadows, and glassmorphism of all cards and widgets in the application.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            
-            {/* Corner Radius */}
-            <div>
-              <label className="block text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                Card Corner Radius
-              </label>
-              <select
-                value={cardRadius}
-                onChange={(e) => {
-                  const val = e.target.value as any
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1">
+              <span className={labelClass}>Card Corner Radius</span>
+              <Select
+                aria-label="Card Corner Radius"
+                className={fieldClass}
+                selectedKey={cardRadius}
+                onSelectionChange={(key) => {
+                  const val = key as any
                   setCardRadius(val)
                   applyLivePreview({ cardStyle: { ...getCurrentConfig().cardStyle!, radius: val } })
                 }}
-                className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
               >
-                <option value="sharp">Sharp (6px)</option>
-                <option value="rounded">Rounded (12px)</option>
-                <option value="extra-rounded">Modern (22px)</option>
-                <option value="ultra">Ultra Curved (32px)</option>
-                <option value="pill">Pill (Full Round)</option>
-              </select>
+                <SelectItem id="sharp">Sharp (6px)</SelectItem>
+                <SelectItem id="rounded">Rounded (12px)</SelectItem>
+                <SelectItem id="extra-rounded">Modern (22px)</SelectItem>
+                <SelectItem id="ultra">Ultra Curved (32px)</SelectItem>
+                <SelectItem id="pill">Pill (Full Round)</SelectItem>
+              </Select>
             </div>
 
-            {/* Border Width */}
-            <div>
-              <label className="block text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                Card Border Width
-              </label>
-              <select
-                value={cardBorderWidth}
-                onChange={(e) => {
-                  const val = e.target.value as any
+            <div className="space-y-1">
+              <span className={labelClass}>Card Border Width</span>
+              <Select
+                aria-label="Card Border Width"
+                className={fieldClass}
+                selectedKey={cardBorderWidth}
+                onSelectionChange={(key) => {
+                  const val = key as any
                   setCardBorderWidth(val)
                   applyLivePreview({ cardStyle: { ...getCurrentConfig().cardStyle!, borderWidth: val } })
                 }}
-                className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
               >
-                <option value="none">None (0px)</option>
-                <option value="thin">Thin (1px)</option>
-                <option value="normal">Standard (2px)</option>
-                <option value="thick">Bold (3px)</option>
-              </select>
+                <SelectItem id="none">None (0px)</SelectItem>
+                <SelectItem id="thin">Thin (1px)</SelectItem>
+                <SelectItem id="normal">Standard (2px)</SelectItem>
+                <SelectItem id="thick">Bold (3px)</SelectItem>
+              </Select>
             </div>
 
-            {/* Shadow Depth */}
-            <div>
-              <label className="block text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                Card Shadow Depth
-              </label>
-              <select
-                value={cardShadow}
-                onChange={(e) => {
-                  const val = e.target.value as any
+            <div className="space-y-1">
+              <span className={labelClass}>Card Shadow Depth</span>
+              <Select
+                aria-label="Card Shadow Depth"
+                className={fieldClass}
+                selectedKey={cardShadow}
+                onSelectionChange={(key) => {
+                  const val = key as any
                   setCardShadow(val)
                   applyLivePreview({ cardStyle: { ...getCurrentConfig().cardStyle!, shadow: val } })
                 }}
-                className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
               >
-                <option value="none">Flat / No Shadow</option>
-                <option value="soft">Clean & Soft</option>
-                <option value="elevated">Luxury Elevated</option>
-                <option value="glow">Ambient Brand Glow</option>
-              </select>
+                <SelectItem id="none">Flat / No Shadow</SelectItem>
+                <SelectItem id="soft">Clean &amp; Soft</SelectItem>
+                <SelectItem id="elevated">Luxury Elevated</SelectItem>
+                <SelectItem id="glow">Ambient Brand Glow</SelectItem>
+              </Select>
             </div>
 
-            {/* Glassmorphism Toggle */}
-            <div>
-              <label className="block text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                Glassmorphism Effect
-              </label>
-              <label className="flex items-center gap-2.5 px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={cardGlassmorphism}
-                  onChange={(e) => {
-                    setCardGlassmorphism(e.target.checked)
-                    applyLivePreview({ cardStyle: { ...getCurrentConfig().cardStyle!, glassmorphism: e.target.checked } })
+            <div className="space-y-1">
+              <span className={labelClass}>Glassmorphism Effect</span>
+              <div className="flex items-center rounded-xl border border-border-button-default bg-background-secondary-default px-3 py-2.5">
+                <Checkbox
+                  isSelected={cardGlassmorphism}
+                  onChange={(checked) => {
+                    setCardGlassmorphism(checked)
+                    applyLivePreview({ cardStyle: { ...getCurrentConfig().cardStyle!, glassmorphism: checked } })
                   }}
-                  className="w-4 h-4 rounded accent-[#8C471E] cursor-pointer"
-                />
-                <span className="text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB]">
-                  Frosted Glass Blur
-                </span>
-              </label>
+                >
+                  <span className="text-body-medium text-text-primary">Frosted Glass Blur</span>
+                </Checkbox>
+              </div>
             </div>
-
           </div>
 
           {/* Live Card Sample Widget */}
-          <div 
-            className="p-6 transition-all border flex flex-col sm:flex-row items-center justify-between gap-4"
+          <div
+            className="flex flex-col gap-4 border p-6 transition-all sm:flex-row sm:items-center sm:justify-between"
             style={{
               backgroundColor: lightCard,
               borderColor: lightBorder,
@@ -1125,330 +1249,293 @@ export const Settings: React.FC = () => {
             }}
           >
             <div className="flex items-center gap-3">
-              <div 
-                className="w-12 h-12 rounded-2xl flex items-center justify-center text-white font-black text-base shadow-sm"
-                style={{ backgroundColor: lightPrimary }}
+              <div
+                className="flex size-12 items-center justify-center rounded-2xl font-bold shadow-xs"
+                style={{ backgroundColor: lightPrimary, color: textOn(lightPrimary) }}
               >
                 RW
               </div>
               <div>
-                <h5 className="font-bold text-sm" style={{ color: lightTextPrimary }}>Dynamic Preview Card</h5>
-                <p className="text-xs" style={{ color: lightTextSecondary }}>Card styling adjusts across all app widgets</p>
+                <h5 className="text-body-medium" style={{ color: lightTextPrimary }}>Dynamic Preview Card</h5>
+                <p className="text-body-2-regular" style={{ color: lightTextSecondary }}>Card styling adjusts across all app widgets</p>
               </div>
             </div>
-            <button
-              type="button"
-              className="px-5 py-2.5 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-xs"
-              style={{ backgroundColor: lightPrimary }}
+            <Button
+              variant="primary"
+              className="uppercase tracking-wider"
+              style={{ backgroundColor: lightPrimary, color: textOn(lightPrimary) }}
             >
               Action Button
-            </button>
+            </Button>
           </div>
         </div>
 
-        {/* ══════════════════════════════════════════════════════════════════════════
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
             4. OMNI-OTP CLOUD GATEWAY SETTINGS (POST API)
-        ══════════════════════════════════════════════════════════════════════════ */}
-        <div className="bg-white dark:bg-[#210E04] p-6 sm:p-8 rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] shadow-sm space-y-6">
-          <div className="border-b border-[#E6CBB2]/50 dark:border-[#52270D]/50 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-[#3D1E0B] dark:text-[#FFF5EB] flex items-center gap-2">
-                <MessageSquare className="h-5 w-5 text-[#8C471E] dark:text-[#E69D62]" />
+        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <div className={cx(paddedCardClass, 'space-y-6')}>
+          <div className="flex flex-col gap-3 border-b border-separator-border pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-1">
+              <h2 className={sectionTitleClass}>
+                <RiMessage2Line className="size-5 text-foreground-icon-secondary" aria-hidden />
                 OmniOTP Cloud Gateway (POST Request API)
               </h2>
-              <p className="text-xs text-[#542E16] dark:text-[#E8C8AE] font-semibold mt-0.5">
+              <p className="text-body-2-medium text-text-secondary">
                 Dispatches real OTPs via POST requests to your OmniOTP service with instant session verification.
               </p>
             </div>
-
-            <div className="flex items-center gap-3">
-              <label className="flex items-center gap-2 cursor-pointer bg-[#FFF8F0] dark:bg-[#120702] px-3.5 py-1.5 rounded-xl border border-[#E6CBB2] dark:border-[#52270D]">
-                <input
-                  type="checkbox"
-                  checked={omniOtpEnabled}
-                  onChange={(e) => setOmniOtpEnabled(e.target.checked)}
-                  className="w-4 h-4 rounded accent-[#8C471E] cursor-pointer"
-                />
-                <span className="text-xs font-bold text-[#3D1E0B] dark:text-[#FFF5EB]">
-                  {omniOtpEnabled ? 'OmniOTP Active' : 'OmniOTP Disabled'}
-                </span>
-              </label>
-            </div>
+            <Switch
+              isSelected={omniOtpEnabled}
+              onChange={setOmniOtpEnabled}
+              aria-label="OmniOTP status"
+            >
+              {omniOtpEnabled ? 'OmniOTP Active' : 'OmniOTP Disabled'}
+            </Switch>
           </div>
 
           {/* OmniOTP Configuration Inputs */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+          <div className="grid grid-cols-1 gap-6 pt-2 md:grid-cols-3">
             <div className="md:col-span-2">
-              <label className="block text-xs font-black text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                OmniOTP Service URL (POST Endpoint) *
-              </label>
-              <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                  <Globe className="h-4 w-4" />
-                </span>
-                <input
-                  type="text"
-                  value={omniOtpApiUrl}
-                  onChange={(e) => setOmniOtpApiUrl(e.target.value)}
-                  placeholder="https://omniotp.onrender.com"
-                  className="w-full pl-10 pr-4 py-3 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-2xl text-[#3D1E0B] dark:text-[#FFF5EB] text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
-                />
-              </div>
-              <p className="text-[10px] text-slate-500 mt-1">
-                Dispatches to <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded">/api/v1/otp/send</code> and verifies at <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded">/api/v1/otp/verify</code>
+              <Input
+                label="OmniOTP Service URL (POST Endpoint) *"
+                className={fieldClass}
+                value={omniOtpApiUrl}
+                onChange={setOmniOtpApiUrl}
+                placeholder="https://omniotp.onrender.com"
+                className-field="font-mono"
+              />
+              <p className="mt-1 text-body-2-regular text-text-tertiary">
+                Dispatches to <code className="rounded bg-background-tertiary-default px-1">/api/v1/otp/send</code> and verifies at <code className="rounded bg-background-tertiary-default px-1">/api/v1/otp/verify</code>
               </p>
             </div>
 
-            <div>
-              <label className="block text-xs font-black text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                App Name Tag
-              </label>
-              <input
-                type="text"
-                value={omniOtpAppName}
-                onChange={(e) => setOmniOtpAppName(e.target.value)}
-                placeholder="RWash"
-                className="w-full px-4 py-3 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-2xl text-[#3D1E0B] dark:text-[#FFF5EB] text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
-              />
-              <p className="text-[10px] text-slate-500 mt-1">Sent in payload as app_name</p>
+            <Input
+              label="App Name Tag"
+              className={fieldClass}
+              value={omniOtpAppName}
+              onChange={setOmniOtpAppName}
+              placeholder="RWash"
+            />
+
+            <div className="md:col-span-3 space-y-1">
+              <TextField value={omniOtpApiKey} onChange={setOmniOtpApiKey} className="w-full">
+                <Label>OmniOTP API Key (x-api-key) *</Label>
+                <InputBase
+                  type={showApiKey ? 'text' : 'password'}
+                  placeholder="sk_live_omni_..."
+                  leadingIcon={undefined}
+                  trailingAddon={
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey(!showApiKey)}
+                      className="flex cursor-pointer items-center pe-2 text-foreground-icon-tertiary hover:text-foreground-icon-secondary"
+                      aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                    >
+                      {showApiKey ? <RiEyeOffLine className="size-4" aria-hidden /> : <RiEyeLine className="size-4" aria-hidden />}
+                    </button>
+                  }
+                />
+              </TextField>
             </div>
 
-            <div className="md:col-span-3">
-              <label className="block text-xs font-black text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider mb-2">
-                OmniOTP API Key (x-api-key) *
-              </label>
-              <div className="relative">
-                <input
-                  type={showApiKey ? 'text' : 'password'}
-                  value={omniOtpApiKey}
-                  onChange={(e) => setOmniOtpApiKey(e.target.value)}
-                  placeholder="sk_live_omni_..."
-                  className="w-full pl-4 pr-11 py-3 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-2xl text-[#3D1E0B] dark:text-[#FFF5EB] text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowApiKey(!showApiKey)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
+            <Input
+              label="Turnstile Site Key (public)"
+              className={fieldClass}
+              value={captchaSiteKey}
+              onChange={setCaptchaSiteKey}
+              placeholder="1x00000000000000000000AA"
+              inputDir="ltr"
+            />
+
+            <TextField
+              value={captchaSecretKey}
+              onChange={setCaptchaSecretKey}
+              className="w-full"
+            >
+              <Label>Turnstile Secret Key (server only)</Label>
+              <InputBase
+                type={showApiKey ? 'text' : 'password'}
+                placeholder="Cloudflare Turnstile secret key"
+                inputDir="ltr"
+              />
+            </TextField>
           </div>
 
           {/* Health Check and Test SMS */}
-          <div className="pt-4 border-t border-[#E6CBB2]/50 dark:border-[#52270D]/50 flex flex-col sm:flex-row items-center gap-3">
-            <button
-              type="button"
+          <Divider />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Button
+              variant="secondary"
+              className="w-full whitespace-nowrap sm:w-auto"
               disabled={checkingHealth}
               onClick={handleCheckHealth}
-              className="w-full sm:w-auto px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              leadingIcon={RiRefreshLine}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
-              <span>{checkingHealth ? 'Testing OmniOTP...' : 'Test OmniOTP Connection'}</span>
-            </button>
+              {checkingHealth ? 'Testing OmniOTP...' : 'Test OmniOTP Connection'}
+            </Button>
 
-            <div className="relative flex-1 w-full">
-              <input
-                type="tel"
-                value={testSmsPhone}
-                onChange={(e) => setTestSmsPhone(e.target.value)}
-                placeholder="Mobile number to dispatch test OTP (e.g. 8290866520)"
-                className="w-full px-4 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold"
-              />
-            </div>
+            <Input
+              aria-label="Mobile number to dispatch test OTP"
+              className="w-full flex-1"
+              type="tel"
+              value={testSmsPhone}
+              onChange={setTestSmsPhone}
+              placeholder="Mobile number to dispatch test OTP (e.g. 8290866520)"
+            />
 
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              className="w-full whitespace-nowrap sm:w-auto"
               disabled={sendingTestSms}
               onClick={handleSendTestSms}
-              className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              leadingIcon={RiSendPlaneLine}
             >
-              <Send className="h-3.5 w-3.5" />
-              <span>{sendingTestSms ? 'Dispatching...' : 'Send Test OTP via POST'}</span>
-            </button>
+              {sendingTestSms ? 'Dispatching...' : 'Send Test OTP via POST'}
+            </Button>
           </div>
 
           {/* Health Status Result Notice */}
           {healthStatus.status !== 'idle' && (
-            <div className={`p-3.5 rounded-xl text-xs font-semibold flex items-start gap-2 ${
-              healthStatus.status === 'ok' 
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800' 
-                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800'
-            }`}>
-              {healthStatus.status === 'ok' ? <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" /> : <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />}
+            <div className={cx(
+              'flex items-start gap-2 rounded-xl border p-3.5 text-body-2-medium',
+              healthStatus.status === 'ok'
+                ? 'border-status-lime-border bg-status-lime-background text-status-lime-text'
+                : 'border-status-rose-border bg-status-rose-background text-status-rose-text',
+            )}>
+              {healthStatus.status === 'ok'
+                ? <RiCheckboxCircleFill className="mt-0.5 size-4 shrink-0" aria-hidden />
+                : <RiErrorWarningLine className="mt-0.5 size-4 shrink-0" aria-hidden />}
               <span>{healthStatus.message}</span>
             </div>
           )}
 
           {/* OTP Message Template */}
-          <div className="pt-2 border-t border-[#E6CBB2]/50 dark:border-[#52270D]/50 space-y-2">
-            <label className="block text-xs font-black text-[#3D1E0B] dark:text-[#FFF5EB] uppercase tracking-wider">
+          <div className="space-y-2 border-t border-separator-border pt-2">
+            <label className="block text-body-2-semibold text-text-primary">
               OTP SMS Message Template
-              <span className="ml-2 text-[10px] font-bold normal-case text-slate-500">
-                (use <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded text-rose-600">{'{'+'otp}'}</code> for dynamic OTP)
+              <span className="ms-2 text-body-2-regular normal-case text-text-tertiary">
+                (use <code className="rounded bg-background-tertiary-default px-1 text-status-rose-text">{'{'+'otp}'}</code> for dynamic OTP)
               </span>
             </label>
-            <textarea
+            <Textarea
+              aria-label="OTP SMS Message Template"
+              className={fieldClass}
               value={smsTemplate}
-              onChange={(e) => setSmsTemplate(e.target.value)}
+              onChange={setSmsTemplate}
               rows={2}
-              className="w-full px-4 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-2xl text-xs font-mono font-bold resize-none"
+              resize="vertical"
             />
-            <p className="text-[11px] text-slate-500 font-semibold">
-              Preview: <span className="text-[#8C471E] dark:text-[#E69D62] font-black">{smsTemplate.replace('{otp}', '749216')}</span>
+            <p className="text-body-2-medium text-text-tertiary">
+              Preview: <span className="font-bold text-foreground-icon-secondary">{smsTemplate.replace('{otp}', '749216')}</span>
             </p>
           </div>
         </div>
 
-        {/* ══════════════════════════════════════════════════════════════════════════
+        {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
             5. BUSINESS PROFILE, LOGO & IDENTITY
-        ══════════════════════════════════════════════════════════════════════════ */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          
+        â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+
           {/* Logo Management */}
-          <div className="lg:col-span-5 bg-white dark:bg-[#210E04] p-6 rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] shadow-sm space-y-4">
-            <h3 className="font-bold text-base text-[#3D1E0B] dark:text-[#FFF5EB] flex items-center gap-2">
-              <ImageIcon className="h-4 w-4 text-[#8C471E] dark:text-[#E69D62]" />
-              Brand Logo & Favicon
+          <div className={cx(cardClass, 'space-y-4 lg:col-span-5')}>
+            <h3 className={sectionTitleClass}>
+              <RiImageLine className="size-4 text-foreground-icon-secondary" aria-hidden />
+              Brand Logo &amp; Favicon
             </h3>
 
-            <div className="flex flex-col items-center justify-center p-6 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-2xl">
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-border-button-default bg-background-secondary-default p-6">
               {logoUrl ? (
-                <img src={logoUrl} alt="Brand Logo" className="max-h-24 max-w-full object-contain mb-3" />
+                <img src={logoUrl} alt="Brand Logo" className="max-h-24 max-w-full object-contain" />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-amber-500/10 flex items-center justify-center text-amber-700 font-black mb-3">
+                <div className="flex size-16 items-center justify-center rounded-2xl bg-background-tertiary-default text-body-medium font-bold text-text-secondary">
                   RW
                 </div>
               )}
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Live Brand Symbol</span>
+              <span className="text-body-2-semibold text-text-secondary">Live Brand Symbol</span>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Upload New Logo File
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleLogoUpload}
-                disabled={uploadingLogo}
-                className="w-full text-xs file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#8C471E] file:text-white hover:file:opacity-90 cursor-pointer"
+              <span className={labelClass}>Upload New Logo File</span>
+              <FileUpload
+                allowedExtensions={['jpg', 'jpeg', 'png', 'webp', 'svg']}
+                onUploadComplete={(file) => handleLogoUpload({ target: { files: [file] } } as unknown as React.ChangeEvent<HTMLInputElement>)}
               />
             </div>
 
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Or Logo Image URL
-              </label>
-              <input
-                type="url"
-                value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
-                placeholder="https://..."
-                className="w-full px-3 py-2 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-mono font-bold"
-              />
-            </div>
+            <p className="text-body-2-medium text-text-secondary">
+              Upload a file to update the brand symbol. The same image is used as the favicon.
+            </p>
           </div>
 
           {/* Business Details */}
-          <div className="lg:col-span-7 bg-white dark:bg-[#210E04] p-6 rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] shadow-sm space-y-4">
-            <h3 className="font-bold text-base text-[#3D1E0B] dark:text-[#FFF5EB]">
-              General Business Info
-            </h3>
+          <div className={cx(cardClass, 'space-y-4 lg:col-span-7')}>
+            <h3 className={sectionTitleClass}>General Business Info</h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Business Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={businessName}
-                  onChange={(e) => setBusinessName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Tagline
-                </label>
-                <input
-                  type="text"
-                  value={tagline}
-                  onChange={(e) => setTagline(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Helpline Mobile
-                </label>
-                <input
-                  type="text"
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  WhatsApp Support
-                </label>
-                <input
-                  type="text"
-                  value={whatsappSupportNumber}
-                  onChange={(e) => setWhatsappSupportNumber(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Service Address / Head Office
-                </label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-bold"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  UPI ID for QR Payments
-                </label>
-                <input
-                  type="text"
-                  value={upiId}
-                  onChange={(e) => setUpiId(e.target.value)}
-                  placeholder="rwash@upi"
-                  className="w-full px-3.5 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-xs font-mono font-bold"
-                />
-              </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input
+                label="Business Name *"
+                isRequired
+                className={fieldClass}
+                value={businessName}
+                onChange={setBusinessName}
+                placeholder="e.g. RWash Detailing Studio"
+              />
+              <Input
+                label="Tagline"
+                className={fieldClass}
+                value={tagline}
+                onChange={setTagline}
+                placeholder="Short brand tagline shown on receipts"
+              />
+              <Input
+                label="Helpline Mobile"
+                type="tel"
+                className={fieldClass}
+                value={phoneNumber}
+                onChange={setPhoneNumber}
+                placeholder="10-digit helpline number"
+              />
+              <Input
+                label="WhatsApp Support"
+                type="tel"
+                className={fieldClass}
+                value={whatsappSupportNumber}
+                onChange={setWhatsappSupportNumber}
+                placeholder="Country code + number, e.g. 917852081659"
+              />
+              <Input
+                label="Service Address / Head Office"
+                className="w-full sm:col-span-2"
+                value={address}
+                onChange={setAddress}
+                placeholder="Full street address, landmark, city"
+              />
+              <Input
+                label="UPI ID for QR Payments"
+                className="w-full font-mono sm:col-span-2"
+                value={upiId}
+                onChange={setUpiId}
+                placeholder="rwash@upi"
+                inputDir="ltr"
+              />
             </div>
           </div>
 
         </div>
 
         {/* Floating Bottom Save Bar */}
-        <div className="sticky bottom-4 z-30 p-4 bg-white/90 dark:bg-[#210E04]/90 backdrop-blur-md rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] shadow-xl flex items-center justify-between gap-4">
-          <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            Current Preset: <span className="text-[#8C471E] dark:text-[#E69D62] font-black">{themePreset}</span>
+        <div className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-button-default bg-background-full/90 p-4 shadow-xl backdrop-blur-md sm:gap-4">
+          <div className="text-body-2-semibold text-text-secondary">
+            Current Preset: <span className="font-bold text-foreground-icon-secondary">{themePreset}</span>
           </div>
-          <button
+          <Button
             type="submit"
+            variant="primary"
+            leadingIcon={RiSaveLine}
             disabled={saving || uploadingLogo}
-            className="px-8 py-3 bg-[#8C471E] dark:bg-[#A65D2E] hover:opacity-95 active:scale-[0.98] text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"
           >
-            <Save className="h-4 w-4" />
-            <span>{saving ? 'Publishing Settings...' : 'Save & Publish All Changes'}</span>
-          </button>
+            {saving ? 'Publishing Settings...' : 'Save & Publish All Changes'}
+          </Button>
         </div>
 
       </form>

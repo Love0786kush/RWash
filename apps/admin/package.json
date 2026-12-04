@@ -8,17 +8,23 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --pool=forks --no-file-parallelism",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@internationalized/date": "^3.12.1",
+    "@remixicon/react": "^4.9.0",
     "@supabase/supabase-js": "^2.110.7",
+    "@tanstack/react-table": "^8.21.3",
     "firebase": "^13.2.0",
     "lucide-react": "^1.25.0",
+    "motion": "^12.42.2",
     "react": "^19.2.7",
+    "react-aria-components": "^1.23.0",
     "react-dom": "^19.2.7",
     "react-router-dom": "^7.18.1",
-    "recharts": "^3.9.2"
+    "recharts": "^3.9.2",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",

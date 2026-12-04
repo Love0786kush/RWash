@@ -20,7 +20,6 @@ export const ClientDashboard: React.FC = () => {
   const [completedCount, setCompletedCount] = useState(0)
   const [cancelledCount, setCancelledCount] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [seeding, setSeeding] = useState(false)
   
   // Realtime Promotional Banners & Coupons List
   const [banners, setBanners] = useState<Banner[]>([])
@@ -65,53 +64,6 @@ export const ClientDashboard: React.FC = () => {
       console.error('Client Dashboard fetch error:', err)
     } finally {
       setLoading(false)
-    }
-  }
-
-  const handleSeedDemoData = async () => {
-    if (!customer) return
-    try {
-      setSeeding(true)
-      showToast('Seeding demo vehicles and booking data...', 'info')
-
-      // 1. Get first service ID
-      const { data: servs } = await supabase.from('services').select('id').limit(1)
-      const serviceId = servs && servs.length > 0 ? servs[0].id : null
-
-      // 2. Insert sample vehicle
-      await supabase.from('vehicles').insert([
-        {
-          customer_id: customer.id,
-          brand: 'Tesla',
-          model: 'Model 3 Dual Motor',
-          vehicle_type: 'Sedan',
-          vehicle_number: 'CA-9821-EV',
-          color: 'Pearl White'
-        }
-      ])
-
-      // 3. Insert sample bookings
-      if (serviceId) {
-        await supabase.from('bookings').insert([
-          {
-            customer_id: customer.id,
-            service_id: serviceId,
-            vehicle_type: 'Tesla Model 3 Dual Motor (Sedan)',
-            booking_date: new Date().toISOString().split('T')[0],
-            booking_time: '10:00 AM',
-            status: 'Confirmed',
-            notes: 'Demo booking seeded automatically.'
-          }
-        ])
-      }
-
-      showToast('Demo data seeded successfully!', 'success')
-      await refreshProfile()
-      await fetchDashboardStats()
-    } catch (err: any) {
-      showToast('Seeding failed: ' + err.message, 'error')
-    } finally {
-      setSeeding(false)
     }
   }
 
@@ -192,8 +144,8 @@ export const ClientDashboard: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {customer?.image_url ? (
-              <img src={customer.image_url} alt="Avatar" className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-slate-800" />
+            {customer?.avatar_url || customer?.image_url ? (
+              <img src={customer.avatar_url || customer.image_url || ''} alt="Avatar" className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-slate-800" />
             ) : (
               <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center text-sm font-bold">
                 {customer?.name?.substring(0, 2).toUpperCase() || 'CU'}

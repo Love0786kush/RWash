@@ -143,6 +143,11 @@ export const ClientBookings: React.FC = () => {
   const submitReview = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!reviewBooking || !user) return
+    const serviceId = reviewBooking.services?.id
+    if (!serviceId) {
+      showToast('This booking has no service to review.', 'warning')
+      return
+    }
 
     try {
       setSubmittingReview(true)
@@ -155,8 +160,9 @@ export const ClientBookings: React.FC = () => {
       const { error } = await supabase
         .from('reviews')
         .insert({
+          booking_id: reviewBooking.id,
           customer_id: custData?.id || null,
-          service_id: reviewBooking.services?.id || null,
+          service_id: serviceId,
           rating,
           comment
         })
@@ -250,6 +256,7 @@ Thank you for choosing RWash Detailing Services!
                   <th className="px-6 py-4">Service</th>
                   <th className="px-6 py-4">Vehicle Detail</th>
                   <th className="px-6 py-4">Scheduled Date</th>
+                  <th className="px-6 py-4">Price</th>
                   <th className="px-6 py-4">Status</th>
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>

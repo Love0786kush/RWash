@@ -1,8 +1,31 @@
 import React, { useState, useEffect } from 'react'
-import { FileText, Download, TrendingUp, Calendar, CalendarDays, CheckCircle2, XCircle, Users, Clock, Wrench } from 'lucide-react'
+import {
+  RiDownload2Line,
+  RiFileTextLine,
+  RiCalendarLine,
+  RiCheckboxCircleFill,
+  RiErrorWarningLine,
+  RiGroupLine,
+  RiArrowUpCircleFill,
+  RiSettingsLine,
+} from '@remixicon/react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
-import { Spinner, SkeletonLoader } from '../components/Spinner'
+import { Button } from '@/components/base/buttons/button'
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from '@/components/base/segmented-control/segmented-control'
+import { Skeleton } from '@/components/base/skeleton/skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from '@/components/base/table/table'
+import { cx } from '@/utils/cx'
 import { downloadCSV } from '../utils/csvExport'
 import { downloadPDF } from '../utils/pdfExport'
 
@@ -23,8 +46,12 @@ interface ReportData {
   popularServices: PopularService[];
 }
 
+type Timeframe = 'Daily' | 'Weekly' | 'Monthly' | 'Yearly'
+
+const TIMEFRAMES: Timeframe[] = ['Daily', 'Weekly', 'Monthly', 'Yearly']
+
 export const Reports: React.FC = () => {
-  const [timeframe, setTimeframe] = useState<'Daily' | 'Weekly' | 'Monthly' | 'Yearly'>('Monthly')
+  const [timeframe, setTimeframe] = useState<Timeframe>('Monthly')
   const [loading, setLoading] = useState(true)
   const [reportData, setReportData] = useState<ReportData | null>(null)
   
@@ -157,135 +184,139 @@ export const Reports: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex w-full flex-col gap-6">
       {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 animate-fade-in">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Business Reports</h1>
-          <p className="text-slate-500 text-sm mt-0.5 font-medium">Analyze sales performance and customer appointments metrics.</p>
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-0.5">
+          <h1 className="text-title-1-semibold text-text-primary">Business Reports</h1>
+          <p className="text-body-regular text-text-secondary">Analyze sales performance and customer appointments metrics.</p>
         </div>
         
         {reportData && (
           <div className="flex gap-2.5">
-            <button
+            <Button
+              variant="secondary"
+              size="small"
+              leadingIcon={RiDownload2Line}
               onClick={handleDownloadCSV}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 border border-slate-200 bg-white hover:bg-slate-50 rounded-xl text-xs font-bold text-slate-750 transition-colors"
             >
-              <Download className="h-4 w-4" />
-              <span>Export CSV (Excel)</span>
-            </button>
-            <button
+              Export CSV (Excel)
+            </Button>
+            <Button
+              variant="primary"
+              size="small"
+              leadingIcon={RiFileTextLine}
               onClick={handleDownloadPDF}
-              className="flex items-center justify-center gap-2 px-4.5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-primary-600/10"
             >
-              <FileText className="h-4 w-4" />
-              <span>Download PDF</span>
-            </button>
+              Download PDF
+            </Button>
           </div>
         )}
       </div>
 
       {/* Selector Filters */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-        <span className="text-xs font-bold text-slate-450 uppercase tracking-widest">Select Report Range:</span>
-        <div className="flex bg-slate-100 p-1.5 rounded-xl gap-1">
-          {(['Daily', 'Weekly', 'Monthly', 'Yearly'] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTimeframe(t)}
-              className={`px-4.5 py-2 rounded-lg text-xs font-bold transition-all ${
-                timeframe === t
-                  ? 'bg-white text-slate-850 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
+      <div className="flex flex-col gap-3 rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <span className="text-caption-1-semibold uppercase tracking-wider text-text-tertiary">Select Report Range:</span>
+        <SegmentedControl
+          aria-label="Select report range"
+          selectedKeys={[timeframe]}
+          onSelectionChange={(keys) => {
+            const next = [...(keys as Set<string>)][0] as Timeframe | undefined
+            if (next) setTimeframe(next)
+          }}
+        >
+          {TIMEFRAMES.map((t) => (
+            <SegmentedControlItem key={t} id={t}>
               {t}
-            </button>
+            </SegmentedControlItem>
           ))}
-        </div>
+        </SegmentedControl>
       </div>
 
       {/* Statistics Content */}
       {loading ? (
-        <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-xs">
-          <SkeletonLoader rows={6} />
-        </div>
-      ) : !reportData ? (
-        <div className="py-20 flex justify-center text-slate-400 text-sm">Failed to generate report summaries.</div>
-      ) : (
-        <div className="space-y-6 animate-fade-in">
-          {/* KPI Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[
-              { title: 'Total Bookings', value: reportData.totalBookings, icon: <CalendarDays className="h-5 w-5 text-primary-600" />, bg: 'bg-primary-50' },
-              { title: 'Completed Appts', value: reportData.completedBookings, icon: <CheckCircle2 className="h-5 w-5 text-emerald-600" />, bg: 'bg-emerald-50' },
-              { title: 'Cancelled Appts', value: reportData.cancelledBookings, icon: <XCircle className="h-5 w-5 text-rose-600" />, bg: 'bg-rose-50' },
-              { title: 'Gross Revenue', value: `₹${reportData.revenue.toFixed(2)}`, icon: <TrendingUp className="h-5 w-5 text-indigo-600" />, bg: 'bg-indigo-50' },
-            ].map((card) => (
-              <div key={card.title} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-                <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{card.title}</p>
-                  <h3 className="text-2xl font-black text-slate-800 mt-1.5">{card.value}</h3>
-                </div>
-                <div className={`p-3 rounded-xl border border-slate-100 ${card.bg}`}>{card.icon}</div>
+        <div className="rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs">
+          <div className="flex flex-col gap-3">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="flex items-center justify-between gap-4 border-b border-separator-border py-3">
+                <Skeleton shape="text" className="h-4 w-1/4" />
+                <Skeleton shape="text" className="h-4 w-1/6" />
               </div>
             ))}
           </div>
+        </div>
+      ) : !reportData ? (
+        <div className="py-20 text-center text-body-medium text-text-tertiary">Failed to generate report summaries.</div>
+      ) : (
+        <div className="flex w-full flex-col gap-6">
+          {/* KPI Grid */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { title: 'Total Bookings', value: reportData.totalBookings, icon: RiCalendarLine, tone: 'text-status-orange-text' },
+              { title: 'Completed Appts', value: reportData.completedBookings, icon: RiCheckboxCircleFill, tone: 'text-status-lime-text' },
+              { title: 'Cancelled Appts', value: reportData.cancelledBookings, icon: RiErrorWarningLine, tone: 'text-status-rose-text' },
+              { title: 'Gross Revenue', value: `₹${reportData.revenue.toFixed(2)}`, icon: RiArrowUpCircleFill, tone: 'text-status-blue-text' },
+            ].map((card) => (
+              <section key={card.title} className="flex min-w-0 items-center justify-between gap-4 rounded-3xl border border-border-button-default bg-background-primary-default p-5 shadow-xs">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <p className="text-caption-1-semibold uppercase tracking-wider text-text-secondary">{card.title}</p>
+                  <p className="truncate text-title-1-semibold tabular-nums text-text-primary">{card.value}</p>
+                </div>
+                <div className={cx('flex size-10 shrink-0 items-center justify-center rounded-2xl border border-border-button-default bg-background-secondary-default', card.tone)}>
+                  <card.icon className="size-5" aria-hidden />
+                </div>
+              </section>
+            ))}
+          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {/* Breakdown counts */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-              <h3 className="text-sm font-extrabold text-slate-800 mb-1 border-b border-slate-50 pb-2">Report Summary</h3>
-              <div className="space-y-3.5 text-xs font-semibold text-slate-550">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5"><Clock className="h-4 w-4 text-slate-400" /> Pending Orders</span>
-                  <span className="text-slate-800 font-bold">{reportData.pendingBookings}</span>
+            <div className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs">
+              <h3 className="border-b border-separator-border pb-2 text-title-3-semibold text-text-primary">Report Summary</h3>
+              <div className="flex flex-col gap-3.5 text-body-2-medium text-text-secondary">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="flex items-center gap-1.5"><RiCalendarLine className="size-4 text-foreground-icon-tertiary" aria-hidden /> Pending Orders</span>
+                  <span className="tabular-nums text-text-primary">{reportData.pendingBookings}</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5"><Users className="h-4 w-4 text-slate-400" /> Unique Clients Served</span>
-                  <span className="text-slate-800 font-bold">{reportData.customers}</span>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="flex items-center gap-1.5"><RiGroupLine className="size-4 text-foreground-icon-tertiary" aria-hidden /> Unique Clients Served</span>
+                  <span className="tabular-nums text-text-primary">{reportData.customers}</span>
                 </div>
-                <div className="flex items-center justify-between pt-3 border-t border-slate-50">
-                  <span className="flex items-center gap-1.5 font-bold text-[#8C471E] dark:text-[#E69D62]">Completed Gross Revenue</span>
-                  <span className="text-[#8C471E] dark:text-[#E69D62] font-black text-sm">₹{reportData.revenue.toFixed(2)}</span>
+                <div className="flex items-center justify-between gap-4 border-t border-separator-border pt-3">
+                  <span className="text-body-medium text-status-orange-text">Completed Gross Revenue</span>
+                  <span className="text-body-medium tabular-nums text-status-orange-text">₹{reportData.revenue.toFixed(2)}</span>
                 </div>
               </div>
             </div>
 
             {/* Popular Services Table */}
-            <div className="bg-white dark:bg-[#210E04] p-6 rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] shadow-xs lg:col-span-2 space-y-4">
-              <h3 className="text-sm font-extrabold text-[#3D1E0B] dark:text-[#FFF5EB] border-b border-[#E6CBB2]/50 dark:border-[#52270D]/50 pb-2 flex items-center gap-2">
-                <Wrench className="h-4.5 w-4.5 text-[#8C471E] dark:text-[#E69D62]" />
+            <div className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs lg:col-span-2">
+              <h3 className="flex items-center gap-2 border-b border-border-button-default pb-2 text-title-3-semibold text-text-primary">
+                <RiSettingsLine className="size-4.5 text-foreground-icon-secondary" aria-hidden />
                 <span>Services Performance Breakdown</span>
               </h3>
 
               {reportData.popularServices.length === 0 ? (
-                <div className="py-10 text-center text-[#542E16] dark:text-[#E8C8AE] text-xs">No services booked within range.</div>
+                <div className="py-10 text-center text-body-2-medium text-text-secondary">No services booked within range.</div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="border-b border-[#E6CBB2] dark:border-[#52270D] text-[#8C471E] dark:text-[#E69D62] font-black uppercase pb-2">
-                        <th className="pb-3">Service Name</th>
-                        <th className="pb-3 text-center">Bookings Count</th>
-                        <th className="pb-3 text-right">Unit Rate</th>
-                        <th className="pb-3 text-right">Gross Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#E6CBB2]/40 dark:divide-[#52270D]/40 text-[#3D1E0B] dark:text-[#FFF5EB] font-semibold">
-                      {reportData.popularServices.map((s) => (
-                        <tr key={s.name}>
-                          <td className="py-3 font-bold text-[#3D1E0B] dark:text-[#FFF5EB]">{s.name}</td>
-                          <td className="py-3 text-center">{s.count} washes</td>
-                          <td className="py-3 text-right">₹{s.price.toFixed(2)}</td>
-                          <td className="py-3 text-right text-[#8C471E] dark:text-[#E69D62] font-black">
-                            ₹{(s.count * s.price).toFixed(2)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <Table aria-label="Services performance breakdown" size="sm" selectionMode="none">
+                  <TableHeader>
+                    <TableColumn id="service" isRowHeader>Service Name</TableColumn>
+                    <TableColumn id="count" className="text-center">Bookings Count</TableColumn>
+                    <TableColumn id="rate" className="text-end">Unit Rate</TableColumn>
+                    <TableColumn id="gross" className="text-end">Gross Total</TableColumn>
+                  </TableHeader>
+                  <TableBody>
+                    {reportData.popularServices.map((s) => (
+                      <TableRow key={s.name} id={s.name} className="hover:bg-background-secondary-hover">
+                        <TableCell className="text-body-medium text-text-primary">{s.name}</TableCell>
+                        <TableCell className="text-center text-body-medium text-text-secondary">{s.count} washes</TableCell>
+                        <TableCell className="text-end text-body-medium tabular-nums text-text-secondary">₹{s.price.toFixed(2)}</TableCell>
+                        <TableCell className="text-end text-body-medium tabular-nums text-status-orange-text">₹{(s.count * s.price).toFixed(2)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
             </div>
           </div>

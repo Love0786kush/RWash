@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { createPortal } from 'react-dom'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { Menu, X, Car, User as UserIcon, LogOut, ChevronDown, Calendar, Percent, Sun, Moon } from 'lucide-react'
+import { Menu, X, Car, User as UserIcon, LogOut, ChevronDown, Calendar, Percent } from 'lucide-react'
 import { supabase } from '../supabaseClient'
 import { useClientAuth } from '../context/ClientAuthContext'
 
@@ -23,46 +22,18 @@ export const Navbar: React.FC = () => {
     }
   }
 
-  // Dark/Light Theme state
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('theme') || 'light'
-  })
-  const [transitionTheme, setTransitionTheme] = useState<'light' | 'dark' | null>(null)
-
+  // Dark mode removed — always use the website's light palette.
   useEffect(() => {
-    const syncTheme = () => {
-      const current = localStorage.getItem('theme') || 'light'
-      setTheme(current)
-      if (current === 'dark') {
-        document.documentElement.classList.add('dark')
-      } else {
-        document.documentElement.classList.remove('dark')
-      }
-    }
-
-    syncTheme()
-    window.addEventListener('themeChange', syncTheme)
-    return () => window.removeEventListener('themeChange', syncTheme)
+    localStorage.removeItem('theme')
+    document.documentElement.classList.remove('dark')
   }, [])
-
-  const toggleTheme = () => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark'
-    setTheme(nextTheme)
-    localStorage.setItem('theme', nextTheme)
-    if (nextTheme === 'dark') {
-      document.documentElement.classList.add('dark')
-    } else {
-      document.documentElement.classList.remove('dark')
-    }
-    window.dispatchEvent(new Event('themeChange'))
-  }
 
   useEffect(() => {
     // Fetch settings for branding
     const fetchSettings = async () => {
       try {
         const { data, error } = await supabase
-          .from('settings')
+          .from('public_settings')
           .select('business_name, logo_url, social_links')
           .eq('id', 1)
           .single()
@@ -117,7 +88,7 @@ export const Navbar: React.FC = () => {
   return (
     <>
     <nav
-      className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-7xl backdrop-blur-xl border rounded-full shadow-2xl transition-all duration-300 px-6 py-2 flex items-center justify-between h-20 font-sans"
+      className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-7xl backdrop-blur-xl border rounded-full shadow-2xl transition-all duration-300 px-3 py-2 sm:px-6 flex items-center justify-between h-16 sm:h-20 font-sans"
       style={{ backgroundColor: 'var(--theme-card, #FFF8F0)', borderColor: 'var(--theme-border, #E6CBB2)' }}
     >
       {/* Brand / Logo */}
@@ -154,7 +125,7 @@ export const Navbar: React.FC = () => {
       </Link>
 
       {/* Desktop Links */}
-      <div className="hidden md:flex items-center gap-8 px-4">
+      <div className="hidden lg:flex items-center gap-5 xl:gap-8 px-2 xl:px-4">
         {navLinks.map((link) => (
           <NavLink
             key={link.name}
@@ -175,17 +146,8 @@ export const Navbar: React.FC = () => {
         ))}
       </div>
 
-      {/* Desktop User Dropdown Menu & Theme Toggle */}
-      <div className="hidden md:flex items-center gap-3">
-        <button
-          onClick={toggleTheme}
-          className="p-2.5 rounded-full border hover:scale-105 transition-all cursor-pointer flex items-center justify-center shadow-xs"
-          style={{ backgroundColor: 'var(--theme-bg, #FFF8F0)', borderColor: 'var(--theme-border, #E6CBB2)', color: 'var(--theme-btn, #8C471E)' }}
-          title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-        >
-          {theme === 'dark' ? <Sun className="h-4.5 w-4.5" /> : <Moon className="h-4.5 w-4.5" />}
-        </button>
-
+      {/* Desktop User Dropdown Menu */}
+      <div className="hidden lg:flex items-center gap-3">
         <div className="relative" ref={dropdownRef}>
           <button
             onClick={handleProfileClick}
@@ -197,8 +159,8 @@ export const Navbar: React.FC = () => {
               style={{ backgroundColor: 'var(--theme-btn, #8C471E)' }}
             >
               {user ? (
-                customer?.image_url ? (
-                  <img src={customer.image_url} alt="Profile" className="w-full h-full object-cover rounded-full" />
+                customer?.avatar_url || customer?.image_url ? (
+                  <img src={customer.avatar_url || customer.image_url || ''} alt="Profile" className="w-full h-full object-cover rounded-full" />
                 ) : (
                   customer?.name?.substring(0, 2).toUpperCase() || 'U'
                 )
@@ -206,7 +168,7 @@ export const Navbar: React.FC = () => {
                 <UserIcon className="h-4 w-4 text-white" />
               )}
             </div>
-            <span className="font-display text-xs font-bold truncate max-w-[100px]">
+            <span className={`font-display text-xs font-bold truncate max-w-[100px] ${user ? 'hidden xl:block' : ''}`}>
               {user ? (customer?.name || 'My Account') : 'Sign In'}
             </span>
             {user && <ChevronDown className="h-3.5 w-3.5 opacity-70" />}
@@ -256,16 +218,8 @@ export const Navbar: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile Toggle Button & Theme Toggle */}
-      <div className="md:hidden flex items-center gap-2">
-        <button
-          onClick={toggleTheme}
-          className="p-2.5 rounded-full border flex items-center justify-center cursor-pointer shadow-xs"
-          style={{ backgroundColor: 'var(--theme-bg, #FFF8F0)', borderColor: 'var(--theme-border, #E6CBB2)', color: 'var(--theme-btn, #8C471E)' }}
-          title="Toggle Theme"
-        >
-          {theme === 'dark' ? <Sun className="h-4.5 w-4.5" /> : <Moon className="h-4.5 w-4.5" />}
-        </button>
+      {/* Mobile Toggle Button */}
+      <div className="lg:hidden flex items-center gap-2">
         <button
           onClick={() => setIsOpen(!isOpen)}
           className="w-10 h-10 rounded-full text-white flex items-center justify-center transition-all cursor-pointer shadow-xs"
@@ -278,7 +232,7 @@ export const Navbar: React.FC = () => {
       {/* Mobile Drawer Menu */}
       {isOpen && (
         <div
-          className="md:hidden absolute top-22 left-0 right-0 border py-6 px-6 rounded-3xl space-y-4 shadow-2xl flex flex-col items-center animate-slide-down font-sans"
+          className="lg:hidden absolute top-22 left-0 right-0 border py-6 px-6 rounded-3xl space-y-4 shadow-2xl flex flex-col items-center animate-slide-down font-sans"
           style={{ backgroundColor: 'var(--theme-card, #fff)', borderColor: 'var(--theme-border, #E6CBB2)' }}
         >
           {navLinks.map((link) => (
@@ -350,30 +304,6 @@ export const Navbar: React.FC = () => {
       )}
     </nav>
 
-      {/* Full Screen Circular Theme Transition Overlay — DB theme driven */}
-      {transitionTheme && createPortal(
-        <div 
-          className="fixed inset-0 w-screen h-screen z-[999999] pointer-events-none flex flex-col items-center justify-center animate-circle-expand"
-          style={{ 
-            backgroundColor: 'var(--theme-dbg, #140903)',
-            color: 'var(--theme-dtext, #FAF6F0)' 
-          }}
-        >
-          <div className="flex flex-col items-center gap-4 animate-pulse-glow">
-            <div className="w-20 h-20 rounded-full flex items-center justify-center shadow-2xl bg-white/10 backdrop-blur-md border border-white/20">
-              {transitionTheme === 'dark' ? (
-                <Moon className="h-10 w-10" style={{ color: 'var(--theme-dp, #FDBA74)' }} />
-              ) : (
-                <Sun className="h-10 w-10" style={{ color: 'var(--theme-dp, #FDBA74)' }} />
-              )}
-            </div>
-            <h2 className="font-display text-xs font-bold tracking-[0.25em] uppercase">
-              {transitionTheme === 'dark' ? 'Dark Mode On' : 'Light Mode On'}
-            </h2>
-          </div>
-        </div>,
-        document.body
-      )}
     </>
   )
 }

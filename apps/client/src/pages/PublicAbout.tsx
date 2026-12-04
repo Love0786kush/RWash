@@ -12,7 +12,7 @@ export const PublicAbout: React.FC = () => {
     const fetchSettings = async () => {
       try {
         const { data, error } = await supabase
-          .from('settings')
+          .from('public_settings')
           .select('business_name')
           .eq('id', 1)
           .single()
@@ -93,7 +93,7 @@ export const PublicAbout: React.FC = () => {
           { label: 'Happy Vehicle Owners', val: '12,500+', icon: <Users className="h-5 w-5 text-amber-500" /> },
           { label: 'Washes & Detailings', val: '28,000+', icon: <Car className="h-5 w-5 text-amber-500" /> },
           { label: 'Water Saved (Liters)', val: '1.2M+', icon: <Droplets className="h-5 w-5 text-amber-500" /> },
-          { label: 'Rating & Feedback', val: '4.95 ★', icon: <Award className="h-5 w-5 text-amber-500" /> },
+          { label: 'Rating & Feedback', val: '4.95 â˜…', icon: <Award className="h-5 w-5 text-amber-500" /> },
         ].map((s) => (
           <div key={s.label} className="p-6 bg-white dark:bg-[#221105] rounded-2xl border border-amber-900/10 dark:border-amber-800/30 shadow-sm flex flex-col items-center text-center space-y-2">
             <div className="p-3 bg-amber-50 dark:bg-amber-950/50 rounded-xl">{s.icon}</div>

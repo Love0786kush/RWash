@@ -21,7 +21,7 @@ export const ClientSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     const fetchSettings = async () => {
       try {
         const { data } = await supabase
-          .from('settings')
+          .from('public_settings')
           .select('business_name, logo_url')
           .eq('id', 1)
           .single()
@@ -84,7 +84,7 @@ export const ClientSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-45 w-64 transform border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static ${
+        className={`fixed top-0 bottom-0 left-0 z-45 w-64 max-w-[85vw] transform border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

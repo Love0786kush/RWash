@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react'
+import React, { createContext, useContext, useCallback, ReactNode } from 'react'
+import { toast } from '@/components/base/toast/toast'
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -18,25 +19,34 @@ interface ToastContextType {
 const ToastContext = createContext<ToastContextType | undefined>(undefined)
 
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [toasts, setToasts] = useState<ToastItem[]>([])
-
-  const removeToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id))
-  }, [])
-
+  // BoardUI owns the live toast list; the context only forwards the API pages use.
   const showToast = useCallback((message: string, type: ToastType = 'success', duration = 3000) => {
     const id = Math.random().toString(36).substring(2, 9)
-    setToasts((prev) => [...prev, { id, message, type, duration }])
-    
-    if (duration) {
-      setTimeout(() => {
-        removeToast(id)
-      }, duration)
+    const options = { id, duration: duration || undefined }
+
+    switch (type) {
+      case 'success':
+        toast.success(message, options)
+        break
+      case 'error':
+        toast.error(message, options)
+        break
+      case 'warning':
+        toast(message, { ...options, status: 'error' })
+        break
+      case 'info':
+      default:
+        toast.info(message, options)
+        break
     }
-  }, [removeToast])
+  }, [])
+
+  const removeToast = useCallback((id: string) => {
+    toast.dismiss(id)
+  }, [])
 
   return (
-    <ToastContext.Provider value={{ showToast, toasts, removeToast }}>
+    <ToastContext.Provider value={{ showToast, toasts: [], removeToast }}>
       {children}
     </ToastContext.Provider>
   )

@@ -156,7 +156,7 @@ export const Home: React.FC = () => {
   const activeReviewsList = reviews.length > 0 ? reviews : fallbackReviews
 
   return (
-    <div className="space-y-24 pb-20 animate-fade-in relative overflow-hidden transition-colors duration-300">
+    <div className="space-y-24 pb-20 animate-fade-in relative overflow-x-hidden transition-colors duration-300">
       {/* 1. HERO SLIDER */}
       <section className="max-w-8xl mx-auto px-3 sm:px-6 md:px-8 w-full">
         <div className="hero-slider relative h-[25vh] sm:h-[42vh] md:h-[58vh] min-h-[150px] sm:min-h-[300px] max-h-[520px] w-full overflow-hidden bg-[#1A0C04] rounded-2xl sm:rounded-3xl border border-[#E6CBB2]/20 dark:border-[#52270D]/40 shadow-2xl">
@@ -361,7 +361,7 @@ export const Home: React.FC = () => {
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
-                className="bg-white dark:bg-[#210E04] rounded-3xl border border-[#E6CBB2]/50 dark:border-[#52270D]/50 overflow-hidden shadow-xs p-5 flex flex-col justify-between h-[360px] animate-pulse animate-shimmer"
+                className="bg-white dark:bg-[#210E04] rounded-3xl border border-[#E6CBB2]/50 dark:border-[#52270D]/50 overflow-hidden shadow-xs p-5 flex flex-col justify-between min-h-[360px] animate-pulse animate-shimmer"
               >
                 <div className="space-y-4">
                   <div className="h-44 bg-[#E6CBB2]/20 dark:bg-[#52270D]/30 rounded-2xl w-full" />

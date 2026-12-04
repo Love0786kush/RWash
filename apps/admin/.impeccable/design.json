@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T00:00:00.000Z",
+  "title": "Design System: RWash Admin",
+  "extensions": {
+    "colorMeta": {
+      "primary": { "role": "primary", "displayName": "Signal Blue", "canonical": "#2196F3", "tonalRamp": ["#0D47A1", "#1565C0", "#1976D2", "#2196F3", "#42A5F5", "#64B5F6", "#90CAF9", "#E3F2FD"] },
+      "neutral-bg": { "role": "neutral", "displayName": "Pale Sky", "canonical": "#E3F2FD", "tonalRamp": ["#0D47A1", "#1565C0", "#2196F3", "#64B5F6", "#90CAF9", "#BBDEFB", "#E3F2FD", "#FFFFFF"] },
+      "surface-card": { "role": "neutral", "displayName": "Surface White", "canonical": "#FFFFFF", "tonalRamp": ["#0D47A1", "#1565C0", "#2196F3", "#64B5F6", "#90CAF9", "#E3F2FD", "#F7FAFE", "#FFFFFF"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Page and modal titles." },
+      "body": { "displayName": "Body", "purpose": "Forms, tables, and operational detail." }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 1px 1px 0 rgb(0 0 0 / 0.05)", "purpose": "Resting cards and panels." },
+      { "name": "dropdown", "value": "0 1px 1px 0 rgb(0 0 0 / 0.04), 0 4px 4px 0 rgb(0 0 0 / 0.02)", "purpose": "Menus and popovers." }
+    ],
+    "motion": [
+      { "name": "ease-standard", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Default state transitions." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action in forms, headers, and confirmations.",
+      "html": "<button class=\"ds-btn-primary\">SAVE CHANGES</button>",
+      "css": ".ds-btn-primary { background: var(--color-accent-500, #2196F3); color: var(--color-text-white, #fff); border: 0; border-radius: 10px; padding: 8px 16px; font-weight: 600; cursor: pointer; } .ds-btn-primary:hover { background: var(--color-accent-600, #1E88E5); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-border-focus-ring, #2196F3); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral action beside a primary action.",
+      "html": "<button class=\"ds-btn-secondary\">CANCEL</button>",
+      "css": ".ds-btn-secondary { background: var(--color-background-primary-default, #fff); color: var(--color-text-primary, #0D47A1); border: 1px solid var(--color-border-button-default, #B9D9F5); border-radius: 10px; padding: 8px 16px; font-weight: 600; cursor: pointer; } .ds-btn-secondary:hover { background: var(--color-background-primary-hover, #E3F2FD); }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text and search fields across the admin.",
+      "html": "<label class=\"ds-input-label\">Email</label><input class=\"ds-input\" type=\"email\" placeholder=\"you@example.com\">",
+      "css": ".ds-input-label { display: block; color: var(--color-text-secondary, #1565C0); font-size: 12px; font-weight: 600; margin-bottom: 4px; } .ds-input { width: 100%; background: var(--color-background-primary-default, #fff); color: var(--color-text-primary, #0D47A1); border: 1px solid var(--color-border-button-default, #B9D9F5); border-radius: 8px; padding: 8px 12px; font-size: 14px; } .ds-input:focus-visible { outline: 2px solid var(--color-border-focus-ring, #2196F3); outline-offset: 1px; }"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Status and filter label.",
+      "html": "<span class=\"ds-chip\">Pending</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; background: var(--color-background-secondary-default, #E3F2FD); color: var(--color-text-primary, #0D47A1); border-radius: 4px; padding: 4px 8px; font-size: 12px; font-weight: 700; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Panel used for content groups and KPI blocks.",
+      "html": "<section class=\"ds-card\"><h2>Bookings</h2><p>Live booking queue</p></section>",
+      "css": ".ds-card { background: var(--color-background-primary-default, #fff); color: var(--color-text-primary, #0D47A1); border: 1px solid var(--color-border-button-default, #B9D9F5); border-radius: 24px; padding: 24px; box-shadow: 0 1px 1px 0 rgb(0 0 0 / 0.05); }"
+    },
+    {
+      "name": "Navigation Item",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Left rail navigation row.",
+      "html": "<a class=\"ds-nav-item\" href=\"/bookings\">Bookings</a>",
+      "css": ".ds-nav-item { display: flex; align-items: center; gap: 8px; background: var(--color-background-secondary-default, #E3F2FD); color: var(--color-text-primary, #0D47A1); border-radius: 10px; padding: 8px 12px; font-weight: 700; text-decoration: none; } .ds-nav-item:hover { background: var(--color-background-secondary-hover, #BBDEFB); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Clean Workbench",
+    "overview": "The admin panel is a workbench: calm, legible, and built around the next action. BoardUI supplies the component grammar and spacing rhythm; RWash supplies the live database palette. The result is an Operate surface where owners and staff can scan bookings, operate the catalogue, read reports, and tune branding without relearning the interface.",
+    "keyCharacteristics": ["BoardUI primitives with semantic tokens only", "Sky Blue default palette, replaceable from Settings", "Dense but breathable tables, forms, and cards", "Light-only, responsive from 320px to 1920px"],
+    "rules": [
+      { "name": "The Live Palette Rule", "body": "No component hardcodes a brand colour. Every surface, label, border, and button reads a semantic token that maps back to the DB theme.", "section": "colors" },
+      { "name": "The Status Rule", "body": "Status meaning is carried by chips and text, never by decoration alone.", "section": "colors" },
+      { "name": "The Composite Type Rule", "body": "Use BoardUI composite type utilities; do not rebuild type from stacked size, weight, and leading utilities.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Resting surfaces are flat. Elevation appears only for overlays, dialogs, and interactive lift.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use BoardUI components and semantic tokens for every UI element.",
+      "Do let Settings change the whole admin palette through DB-driven CSS variables.",
+      "Do keep tables readable at 320px with internal horizontal scrolling."
+    ],
+    "donts": [
+      "Don't use raw brown, dark-mode, or palette color classes in JSX.",
+      "Don't hardcode brand hex values in components.",
+      "Don't use emoji as icons."
+    ]
+  }
+}

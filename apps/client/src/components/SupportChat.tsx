@@ -36,7 +36,7 @@ export const SupportChat: React.FC = () => {
     const fetchSupportDetails = async () => {
       try {
         const { data } = await supabase
-          .from('settings')
+          .from('public_settings')
           .select('whatsapp_support_number, phone_number, address, working_hours')
           .eq('id', 1)
           .single()
@@ -61,13 +61,13 @@ export const SupportChat: React.FC = () => {
         {
           id: '1',
           sender: 'bot',
-          text: `Hi there! 👋 Welcome to RWash Support. How can we help you today?`,
+          text: `Hi there! ðŸ‘‹ Welcome to RWash Support. How can we help you today?`,
           timestamp: new Date(),
           options: [
-            '🚗 Services & Pricing',
-            '📍 Timings & Location',
-            '📅 Book detailing slot',
-            '💬 Talk to support agent'
+            'ðŸš— Services & Pricing',
+            'ðŸ“ Timings & Location',
+            'ðŸ“… Book detailing slot',
+            'ðŸ’¬ Talk to support agent'
           ]
         }
       ])
@@ -116,7 +116,7 @@ export const SupportChat: React.FC = () => {
             .limit(5)
 
           if (data && data.length > 0) {
-            const list = data.map(s => `• ${s.name}: ₹${s.price}`).join('\n')
+            const list = data.map(s => `â€¢ ${s.name}: â‚¹${s.price}`).join('\n')
             botReplyText = `Here are our popular services:\n\n${list}\n\nWould you like to book an appointment?`
           } else {
             botReplyText = 'Our service packages are currently being updated. You can check them directly on the "Services" catalog page.'
@@ -124,15 +124,15 @@ export const SupportChat: React.FC = () => {
         } catch {
           botReplyText = 'Could not load services at the moment. Please try again.'
         }
-        options = ['📅 Book detailing slot', '💬 Talk to support agent']
+        options = ['ðŸ“… Book detailing slot', 'ðŸ’¬ Talk to support agent']
 
       } else if (queryClean.includes('timing') || queryClean.includes('location') || queryClean.includes('address') || queryClean.includes('hour')) {
-        botReplyText = `📍 **Address:**\n${businessAddress}\n\n⏰ **Timings:**\n${businessTimings}`
-        options = ['🚗 Services & Pricing', '💬 Talk to support agent']
+        botReplyText = `ðŸ“ **Address:**\n${businessAddress}\n\nâ° **Timings:**\n${businessTimings}`
+        options = ['ðŸš— Services & Pricing', 'ðŸ’¬ Talk to support agent']
 
       } else if (queryClean.includes('book') || queryClean.includes('appointment') || queryClean.includes('slot')) {
-        botReplyText = 'Great choice! Click the link below to book a wash slot:\n\n👉 [Book Detailing Slot](/book-now)\n\nAlternatively, you can schedule it from your customer dashboard.'
-        options = ['💬 Talk to support agent', '🔙 Main Menu']
+        botReplyText = 'Great choice! Click the link below to book a wash slot:\n\nðŸ‘‰ [Book Detailing Slot](/book-now)\n\nAlternatively, you can schedule it from your customer dashboard.'
+        options = ['ðŸ’¬ Talk to support agent', 'ðŸ”™ Main Menu']
 
       } else if (queryClean.includes('agent') || queryClean.includes('support') || queryClean.includes('talk') || isFromInput) {
         // Escalate to WhatsApp
@@ -142,7 +142,7 @@ export const SupportChat: React.FC = () => {
 
       } else {
         botReplyText = "I didn't quite catch that. Would you like to check our services, timings, or connect directly to support?"
-        options = ['🚗 Services & Pricing', '📍 Timings & Location', '💬 Talk to support agent']
+        options = ['ðŸš— Services & Pricing', 'ðŸ“ Timings & Location', 'ðŸ’¬ Talk to support agent']
       }
 
       setMessages(prev => [...prev, {
@@ -182,7 +182,7 @@ export const SupportChat: React.FC = () => {
 
   const redirectToWhatsApp = (name: string, email: string, phone: string, query: string) => {
     const formattedPhone = supportPhone.replace(/[^0-9]/g, '')
-    const whatsappMessage = `Hi Support! I have a detailing query.\n\n👤 Name: ${name}\n📞 Mobile: ${phone}\n✉️ Email: ${email}\n💬 Message: ${query}`
+    const whatsappMessage = `Hi Support! I have a detailing query.\n\nðŸ‘¤ Name: ${name}\nðŸ“ž Mobile: ${phone}\nâœ‰ï¸ Email: ${email}\nðŸ’¬ Message: ${query}`
     const encodedMessage = encodeURIComponent(whatsappMessage)
     
     // Fallback number if not set in DB
@@ -193,7 +193,7 @@ export const SupportChat: React.FC = () => {
     setMessages(prev => [...prev, {
       id: Math.random().toString(),
       sender: 'bot',
-      text: `Opening WhatsApp chat with our support team... 💬`,
+      text: `Opening WhatsApp chat with our support team... ðŸ’¬`,
       timestamp: new Date()
     }])
 
@@ -213,10 +213,10 @@ export const SupportChat: React.FC = () => {
         text: 'Back to Main Menu. How can we help you?',
         timestamp: new Date(),
         options: [
-          '🚗 Services & Pricing',
-          '📍 Timings & Location',
-          '📅 Book detailing slot',
-          '💬 Talk to support agent'
+          'ðŸš— Services & Pricing',
+          'ðŸ“ Timings & Location',
+          'ðŸ“… Book detailing slot',
+          'ðŸ’¬ Talk to support agent'
         ]
       }])
     } else {
@@ -250,7 +250,7 @@ export const SupportChat: React.FC = () => {
 
       {/* Chat Window */}
       {isOpen && (
-        <div className="w-[360px] max-w-[calc(105vw-32px)] h-[500px] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-slide-up border" style={{ backgroundColor: 'var(--theme-card, #fff)', borderColor: 'var(--theme-border, #E6CBB2)' }}>
+        <div className="w-[360px] max-w-[calc(100vw-32px)] h-[500px] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-slide-up border" style={{ backgroundColor: 'var(--theme-card, #fff)', borderColor: 'var(--theme-border, #E6CBB2)' }}>
           {/* Header */}
           <div className="px-5 py-4 text-white flex items-center justify-between" style={{ background: 'linear-gradient(135deg, var(--theme-btn, #8C471E), var(--theme-text, #5C270C))' }}>
             <div className="flex items-center gap-2.5">

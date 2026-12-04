@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Menu, Bell, Clock, CheckCircle2, AlertTriangle, MessageSquare, Sun, Moon, X } from 'lucide-react'
+import { Menu, Bell, BellRing, Clock, CheckCircle2, AlertTriangle, MessageSquare, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useClientAuth } from '../context/ClientAuthContext'
+import { useNotifications } from '../hooks/useNotifications'
+import { useToast } from '../context/ToastContext'
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -24,6 +26,13 @@ export const ClientHeader: React.FC<HeaderProps> = ({ onMenuClick }) => {
 
   // Quick View State
   const [selectedAlert, setSelectedAlert] = useState<AlertItem | null>(null)
+  const { permission, requestPermission } = useNotifications()
+  const { showToast } = useToast()
+
+  const enableAlerts = async () => {
+    const ok = await requestPermission()
+    showToast(ok ? 'Browser alerts enabled' : 'Browser alerts are blocked. Allow notifications in Chrome.', ok ? 'success' : 'warning')
+  }
 
   // Local dismissed alert IDs state
   const [dismissedIds, setDismissedIds] = useState<string[]>(() => {
@@ -35,39 +44,11 @@ export const ClientHeader: React.FC<HeaderProps> = ({ onMenuClick }) => {
     }
   })
 
-  // Dark/Light Theme state
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('theme') || 'light'
-  })
-  const [transitionTheme, setTransitionTheme] = useState<'light' | 'dark' | null>(null)
-
+  // Dark mode removed — always use the website's light palette.
   useEffect(() => {
-    const syncTheme = () => {
-      const current = localStorage.getItem('theme') || 'light'
-      setTheme(current)
-      if (current === 'dark') {
-        document.documentElement.classList.add('dark')
-      } else {
-        document.documentElement.classList.remove('dark')
-      }
-    }
-
-    syncTheme()
-    window.addEventListener('themeChange', syncTheme)
-    return () => window.removeEventListener('themeChange', syncTheme)
+    localStorage.removeItem('theme')
+    document.documentElement.classList.remove('dark')
   }, [])
-
-  const toggleTheme = () => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark'
-    setTheme(nextTheme)
-    localStorage.setItem('theme', nextTheme)
-    if (nextTheme === 'dark') {
-      document.documentElement.classList.add('dark')
-    } else {
-      document.documentElement.classList.remove('dark')
-    }
-    window.dispatchEvent(new Event('themeChange'))
-  }
 
   const fetchClientAlerts = async () => {
     if (!customer) return
@@ -183,14 +164,16 @@ export const ClientHeader: React.FC<HeaderProps> = ({ onMenuClick }) => {
         </div>
 
         <div className="flex items-center gap-4">
-          {/* Theme Toggler Button */}
-          <button
-            onClick={toggleTheme}
-            className="p-2.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer flex items-center justify-center"
-            title="Toggle Theme"
-          >
-            {theme === 'dark' ? <Sun className="h-4.5 w-4.5 text-amber-500" /> : <Moon className="h-4.5 w-4.5 text-slate-700" />}
-          </button>
+          {permission !== 'granted' && (
+            <button
+              onClick={enableAlerts}
+              className="p-2.5 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-all cursor-pointer"
+              title="Enable Chrome / Windows alerts"
+              aria-label="Enable browser alerts"
+            >
+              <BellRing className="h-4.5 w-4.5" />
+            </button>
+          )}
 
           {/* Notification bell */}
           <div className="relative" ref={dropdownRef}>
@@ -207,7 +190,7 @@ export const ClientHeader: React.FC<HeaderProps> = ({ onMenuClick }) => {
             </button>
 
             {showDropdown && (
-              <div className="absolute right-0 mt-3 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl py-2 z-55 animate-slide-up">
+              <div className="absolute right-0 mt-3 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl py-2 z-55 animate-slide-up">
                 <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                   <span className="font-bold text-xs text-slate-800 dark:text-white">Notifications</span>
                   {alerts.length > 0 && (
@@ -270,9 +253,9 @@ export const ClientHeader: React.FC<HeaderProps> = ({ onMenuClick }) => {
 
           {/* User profile capsule */}
           <div className="flex items-center gap-2 border-l border-slate-100 dark:border-neutral-900 pl-3">
-            {customer?.image_url ? (
+            {customer?.avatar_url || customer?.image_url ? (
               <img
-                src={customer.image_url}
+                src={customer.avatar_url || customer.image_url || ''}
                 alt="Avatar"
                 className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-neutral-800"
               />
@@ -287,31 +270,6 @@ export const ClientHeader: React.FC<HeaderProps> = ({ onMenuClick }) => {
           </div>
         </div>
       </header>
-
-      {/* Full Screen Theme Transition Overlay */}
-      {transitionTheme && createPortal(
-        <div 
-          className="fixed inset-0 w-screen h-screen min-h-screen min-w-screen z-[99999] flex flex-col items-center justify-center animate-circle-expand"
-          style={{ 
-            backgroundColor: transitionTheme === 'dark' ? '#0C0C0C' : '#FFEED6',
-            color: transitionTheme === 'dark' ? '#FFEED6' : '#1A120B' 
-          }}
-        >
-          <div className="flex flex-col items-center gap-6">
-            <div className="relative w-32 h-32 flex items-center justify-center">
-              {transitionTheme === 'dark' ? (
-                <Moon className="h-20 w-20 text-amber-400 animate-bounce" />
-              ) : (
-                <Sun className="h-20 w-20 text-amber-500 animate-spin" style={{ animationDuration: '4s' }} />
-              )}
-            </div>
-            <h2 className="text-sm font-black tracking-widest uppercase mt-4 animate-pulse">
-              Switching theme to {transitionTheme === 'dark' ? 'Dark Mode' : 'Light Mode'}...
-            </h2>
-          </div>
-        </div>,
-        document.body
-      )}
 
       {/* Quick View Notification Detail Modal */}
       {selectedAlert && createPortal(
@@ -350,30 +308,6 @@ export const ClientHeader: React.FC<HeaderProps> = ({ onMenuClick }) => {
         document.body
       )}
 
-      {/* Full Screen Circular Theme Transition Overlay */}
-      {transitionTheme && createPortal(
-        <div 
-          className="fixed inset-0 w-screen h-screen z-[999999] pointer-events-none flex flex-col items-center justify-center animate-circle-expand"
-          style={{ 
-            backgroundColor: transitionTheme === 'dark' ? '#090d16' : '#f8fafc',
-            color: transitionTheme === 'dark' ? '#f8fafc' : '#0f172a' 
-          }}
-        >
-          <div className="flex flex-col items-center gap-4 animate-pulse-glow">
-            <div className="w-20 h-20 rounded-full flex items-center justify-center shadow-2xl bg-white/10 backdrop-blur-md border border-white/20">
-              {transitionTheme === 'dark' ? (
-                <Moon className="h-10 w-10 text-sky-400" />
-              ) : (
-                <Sun className="h-10 w-10 text-amber-500" />
-              )}
-            </div>
-            <h2 className="text-xs font-black tracking-[0.25em] uppercase">
-              {transitionTheme === 'dark' ? 'Dark Mode On' : 'Light Mode On'}
-            </h2>
-          </div>
-        </div>,
-        document.body
-      )}
     </>
   )
 }

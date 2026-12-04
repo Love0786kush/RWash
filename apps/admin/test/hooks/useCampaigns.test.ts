@@ -3,25 +3,26 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
 // Mock supabase
-const mockInsert = vi.fn()
-const mockSelect = vi.fn()
-const mockOrder = vi.fn()
-const mockEq = vi.fn()
-const mockFrom = vi.fn()
-
-const chain = {
-  select: mockSelect,
-  order: mockOrder,
-  insert: mockInsert,
-  eq: mockEq,
-  single: vi.fn(),
-}
-
-mockSelect.mockReturnValue(chain)
-mockOrder.mockReturnValue(chain)
-mockInsert.mockReturnValue(chain)
-mockEq.mockReturnValue(chain)
-chain.single.mockReturnValue({ data: { id: 'c-1' }, error: null })
+const { mockInsert, mockSelect, mockOrder, mockEq, mockFrom, chain } = vi.hoisted(() => {
+  const mockInsert = vi.fn()
+  const mockSelect = vi.fn()
+  const mockOrder = vi.fn()
+  const mockEq = vi.fn()
+  const mockFrom = vi.fn()
+  const chain = {
+    select: mockSelect,
+    order: mockOrder,
+    insert: mockInsert,
+    eq: mockEq,
+    single: vi.fn(),
+  }
+  mockSelect.mockReturnValue(chain)
+  mockOrder.mockReturnValue(chain)
+  mockInsert.mockReturnValue(chain)
+  mockEq.mockReturnValue(chain)
+  chain.single.mockReturnValue({ data: { id: 'c-1' }, error: null })
+  return { mockInsert, mockSelect, mockOrder, mockEq, mockFrom, chain }
+})
 
 vi.mock('../../src/lib/supabase', () => ({
   supabase: {

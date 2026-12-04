@@ -241,7 +241,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           address: data.address?.trim() || null,
           city: data.city?.trim() || null,
           avatar_url: data.avatarUrl || null,
-          role: 'Customer',
         }, { onConflict: 'id' })
 
       if (profileErr) throw profileErr

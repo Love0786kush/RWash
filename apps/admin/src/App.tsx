@@ -1,11 +1,13 @@
 import React, { useState } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { DirectionProvider } from '@/components/foundations/direction/direction'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
 import { ToastContainer } from './components/Toast'
 import { Sidebar } from './components/Sidebar'
 import { Header } from './components/Header'
 import { FullPageSpinner } from './components/Spinner'
+import { useAdminAuth } from './hooks/useAdminAuth'
 
 // Admin Pages
 import { Login } from './pages/Login'
@@ -21,15 +23,12 @@ import { Subscriptions } from './pages/Subscriptions'
 import { Offers } from './pages/Offers'
 import { Campaigns } from './pages/Campaigns'
 
-interface ProtectedLayoutProps {
-  children: React.ReactNode;
-}
-
-const ProtectedLayout: React.FC<ProtectedLayoutProps> = ({ children }) => {
+const ProtectedLayout: React.FC = () => {
   const { user, loading } = useAuth()
+  const { isAdmin, loading: roleLoading, error: roleError } = useAdminAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  if (loading) {
+  if (loading || roleLoading) {
     return <FullPageSpinner />
   }
 
@@ -37,22 +36,38 @@ const ProtectedLayout: React.FC<ProtectedLayoutProps> = ({ children }) => {
     return <Navigate to="/login" replace />
   }
 
-  return (
-    <div className="flex h-screen w-screen bg-transparent font-sans overflow-hidden">
-      <div className="flex h-full w-full bg-transparent backdrop-blur-md overflow-hidden transition-colors duration-300">
-        <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        <div className="flex flex-col flex-1 overflow-y-auto">
-          <Header onMenuClick={() => setSidebarOpen(true)} />
-          <main className="px-6 py-6 bg-slate-50/20 dark:bg-transparent">
-            <div className="max-w-full mx-auto font-sans">{children}</div>
-          </main>
+  if (!isAdmin) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background-full p-6 text-center font-sans">
+        <div className="flex flex-col gap-2">
+          <p className="text-title-2-medium text-text-primary">Access denied</p>
+          <p className="text-body-regular text-text-secondary">{roleError || 'Admin role required.'}</p>
         </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex h-dvh w-full overflow-hidden bg-background-full font-sans" style={{ backgroundColor: 'var(--theme-bg)' }}>
+      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background-full" style={{ backgroundColor: 'var(--theme-bg)' }}>
+        {sidebarOpen && (
+          <div
+            className="pointer-events-none absolute inset-0 z-30 bg-text-primary/10 backdrop-blur-[1px] lg:hidden"
+            aria-hidden="true"
+          />
+        )}
+        <Header onMenuClick={() => setSidebarOpen(true)} />
+        <main className="flex-1 bg-background-full px-3 py-3 sm:px-4 sm:py-4 lg:px-6 lg:py-5" style={{ backgroundColor: 'var(--theme-bg)' }}>
+          <div className="mx-auto w-full max-w-[1600px] space-y-4 font-sans"><Outlet /></div>
+        </main>
       </div>
     </div>
   )
 }
 
 import { supabase } from './supabaseClient'
+import { getSettings } from './lib/settingsCache'
 import { applyTheme } from './utils/themeHelper'
 
 const AppContent: React.FC = () => {
@@ -61,29 +76,27 @@ const AppContent: React.FC = () => {
   React.useEffect(() => {
     const loadSettings = async () => {
       try {
-        const { data } = await supabase
-          .from('settings')
-          .select('business_name, logo_url, social_links')
-          .eq('id', 1)
-          .single()
-        
+        const data = await getSettings()
+
+        const themeConfig = data?.social_links?.theme_config
+        const themeColor = data?.social_links?.theme_color
+        if (themeConfig) applyTheme(themeConfig)
+        else if (themeColor) applyTheme(themeColor)
+        else applyTheme('SkyBlue')
+
         if (data) {
-          if (data.social_links?.theme_config) {
-            applyTheme(data.social_links.theme_config)
-          } else if (data.social_links?.theme_color) {
-            applyTheme(data.social_links.theme_color)
-          }
           if (data.business_name) {
             document.title = `${data.business_name} – Admin Control Panel`
           }
-          if (data.logo_url) {
+          const faviconUrl = data.social_links?.favicon_url || data.logo_url
+          if (faviconUrl) {
             let faviconLink = document.querySelector("link[rel*='icon']") as HTMLLinkElement
             if (!faviconLink) {
               faviconLink = document.createElement('link')
               faviconLink.rel = 'icon'
               document.head.appendChild(faviconLink)
             }
-            faviconLink.href = data.logo_url
+            faviconLink.href = faviconUrl
           }
         }
       } catch (err) {
@@ -117,8 +130,20 @@ const AppContent: React.FC = () => {
       )
       .subscribe()
 
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'rwash_theme_config' && e.newValue) {
+        try { applyTheme(JSON.parse(e.newValue), false) } catch { /* ignore invalid cache */ }
+      }
+      if (e.key === 'theme') {
+        localStorage.removeItem('theme')
+        document.documentElement.classList.remove('dark')
+      }
+    }
+    window.addEventListener('storage', onStorage)
+
     return () => {
       supabase.removeChannel(channel)
+      window.removeEventListener('storage', onStorage)
     }
   }, [])
 
@@ -133,102 +158,20 @@ const AppContent: React.FC = () => {
         element={user ? <Navigate to="/" replace /> : <Login />}
       />
 
-      <Route
-        path="/"
-        element={
-          <ProtectedLayout>
-            <Dashboard />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/bookings"
-        element={
-          <ProtectedLayout>
-            <Bookings />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/services"
-        element={
-          <ProtectedLayout>
-            <Services />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/customers"
-        element={
-          <ProtectedLayout>
-            <Customers />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/categories"
-        element={
-          <ProtectedLayout>
-            <Categories />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/banners"
-        element={
-          <ProtectedLayout>
-            <Banners />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/reports"
-        element={
-          <ProtectedLayout>
-            <Reports />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <ProtectedLayout>
-            <Settings />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/subscriptions"
-        element={
-          <ProtectedLayout>
-            <Subscriptions />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/offers"
-        element={
-          <ProtectedLayout>
-            <Offers />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/push-notifications"
-        element={
-          <ProtectedLayout>
-            <Campaigns />
-          </ProtectedLayout>
-        }
-      />
-      <Route
-        path="/campaigns"
-        element={
-          <ProtectedLayout>
-            <Campaigns />
-          </ProtectedLayout>
-        }
-      />
+      <Route element={<ProtectedLayout />}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/bookings" element={<Bookings />} />
+        <Route path="/services" element={<Services />} />
+        <Route path="/customers" element={<Customers />} />
+        <Route path="/categories" element={<Categories />} />
+        <Route path="/banners" element={<Banners />} />
+        <Route path="/reports" element={<Reports />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/subscriptions" element={<Subscriptions />} />
+        <Route path="/offers" element={<Offers />} />
+        <Route path="/push-notifications" element={<Campaigns />} />
+        <Route path="/campaigns" element={<Campaigns />} />
+      </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
@@ -237,14 +180,16 @@ const AppContent: React.FC = () => {
 
 const App: React.FC = () => {
   return (
-    <BrowserRouter>
-      <ToastProvider>
-        <AuthProvider>
-          <AppContent />
-          <ToastContainer />
-        </AuthProvider>
-      </ToastProvider>
-    </BrowserRouter>
+    <DirectionProvider locale="en-US">
+      <BrowserRouter>
+        <ToastProvider>
+          <AuthProvider>
+            <AppContent />
+            <ToastContainer />
+          </AuthProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </DirectionProvider>
   )
 }
 

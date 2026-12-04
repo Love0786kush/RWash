@@ -1,49 +1,36 @@
 import React, { useState, useEffect, useRef } from 'react'
-import {
-  Bell,
-  Plus,
-  Trash2,
-  Edit2,
-  Copy,
-  Send,
-  Eye,
-  Clock,
-  Sparkles,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Upload,
-  Image as ImageIcon,
-  ExternalLink,
-  Search,
-  Users,
-  ChevronLeft,
-  ChevronRight,
-  Smartphone,
-  Tag,
-  Radio,
-  Layers,
-  Volume2,
-  VolumeX,
-  Vibrate,
-  Calendar,
-  Check,
-  Percent,
-  X
-} from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
-import { Spinner, SkeletonLoader } from '../components/Spinner'
-import { Modal } from '../components/Modal'
-import { ConfirmDialog } from '../components/ConfirmDialog'
 import { compressImageWithStats } from '../utils/imageCompressor'
+import {
+  RiAddLine,
+  RiCloseLine,
+  RiDeleteBinLine,
+  RiErrorWarningLine,
+  RiNotification3Line,
+  RiRefreshLine,
+  RiSendPlaneLine,
+} from '@remixicon/react'
+import { Button } from '@/components/base/buttons/button'
+import { Chip } from '@/components/base/badges/chip'
+import { Checkbox } from '@/components/base/checkbox/checkbox'
+import { FileUpload } from '@/components/base/file-upload/file-upload'
+import { Input } from '@/components/base/input/input'
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/base/modal/modal'
+import { SearchField } from '@/components/base/search-field/search-field'
+import { Select, SelectItem } from '@/components/base/select/select'
+import { Spinner } from '@/components/base/spinner/spinner'
+import { Switch } from '@/components/base/switch/switch'
+import { Textarea } from '@/components/base/textarea/textarea'
+import { cx } from '@/utils/cx'
 
-// Campaign Model
 export interface ActionButton {
   id: string
   text: string
   action_type: 'deep_link' | 'url' | 'dismiss'
   action_url: string
+  label?: string
+  deep_link?: string
 }
 
 export interface CampaignItem {
@@ -51,22 +38,27 @@ export interface CampaignItem {
   name: string
   description: string | null
   title: string
+  subtitle: string | null
   body: string
   image_url: string | null
   small_icon: string | null
   action_buttons: ActionButton[]
   deep_link: string | null
   timer_expiry: string | null
-  category: 'Promotional' | 'Transactional' | 'Alert' | 'Reminder' | 'Update'
-  priority: 'Normal' | 'High'
+  category: string
+  priority: string
   sound: boolean
   vibration: boolean
+  live_clock: boolean
+  clock_timezone: string
+  clock_format: string
   target_audience: 'all' | 'selected_users' | 'segments' | 'topics'
   target_user_ids: string[]
   target_segment: string | null
   target_topic: string | null
   scheduled_time: string | null
-  status: 'Draft' | 'Scheduled' | 'Sending' | 'Sent' | 'Failed'
+  status: string
+  platform: 'app' | 'website' | 'both'
   total_targeted: number
   successfully_sent: number
   failed_send: number
@@ -83,1547 +75,943 @@ export interface CustomerTarget {
   email: string | null
 }
 
+interface CampaignLog {
+  id: string
+  event: 'sent' | 'failed' | 'clicked'
+  platform: string
+  token_hint: string | null
+  detail: string | null
+  created_at: string
+}
 
-const DEFAULT_SAMPLE_CAMPAIGNS: CampaignItem[] = [
-  {
-    id: 'sample-1',
-    name: 'Monsoon Special Car Wash Alert',
-    description: 'Promotional blast for monsoon ceramic foam bath',
-    title: '🌧️ Monsoon Car Care Alert: Flat 20% OFF!',
-    body: 'Keep your car paint protected from acid rain & swirl marks. Book an express foam wash with coupon code MONSOON20.',
-    image_url: 'https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=1200&q=80',
-    small_icon: 'car',
-    action_buttons: [
-      { id: 'b1', text: 'BOOK WASH NOW', action_type: 'deep_link', action_url: '/book' },
-      { id: 'b2', text: 'VIEW OFFERS', action_type: 'deep_link', action_url: '/services' }
-    ],
-    deep_link: '/book',
-    timer_expiry: null,
-    category: 'Promotional',
-    priority: 'High',
-    sound: true,
-    vibration: true,
-    target_audience: 'all',
-    target_user_ids: [],
-    target_segment: 'all_customers',
-    target_topic: 'all_users',
-    scheduled_time: null,
-    status: 'Sent',
-    total_targeted: 150,
-    successfully_sent: 148,
-    failed_send: 2,
-    clicked: 34,
-    error_log: null,
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-    sent_at: new Date(Date.now() - 82000000).toISOString()
-  }
-]
+const CACHE_TTL = 10_000
+
+const closeButton: ActionButton = {
+  id: 'close',
+  text: 'Close',
+  action_type: 'dismiss',
+  action_url: 'dismiss',
+}
+
+const bookingsButton: ActionButton = {
+  id: 'bookings',
+  text: 'My bookings',
+  action_type: 'deep_link',
+  action_url: 'rwash://bookings',
+}
+
+// Older rows (and the custom test payload) use label/deep_link instead of
+// text/action_url. Normalize them so the composer never shows empty buttons.
+const normalizeActionButtons = (raw: unknown): ActionButton[] => {
+  const rows = Array.isArray(raw) ? raw : []
+  const buttons = rows.map((item: any, index: number): ActionButton => {
+    const actionType = String(item?.action_type ?? '').toLowerCase()
+    const action_type: ActionButton['action_type'] =
+      actionType === 'dismiss' || actionType === 'close'
+        ? 'dismiss'
+        : actionType === 'url'
+          ? 'url'
+          : 'deep_link'
+    return {
+      id: String(item?.id ?? `${Date.now()}_${index}`),
+      text: String(item?.text ?? item?.label ?? ''),
+      action_type,
+      action_url: String(item?.action_url ?? item?.deep_link ?? (action_type === 'dismiss' ? 'dismiss' : '/book')),
+    }
+  }).filter((b) => b.text.trim())
+
+  return buttons.length ? buttons.slice(0, 3) : [bookingsButton, closeButton]
+}
+
+const emptyForm = {
+  name: '',
+  title: '',
+  subtitle: '',
+  body: '',
+  deepLink: '/book',
+  imageUrl: '' as string | null,
+  platform: 'both' as 'app' | 'website' | 'both',
+  audience: 'all' as 'all' | 'selected_users',
+  selectedIds: [] as string[],
+  actionButtons: [bookingsButton, closeButton] as ActionButton[],
+  sound: true,
+  vibration: true,
+  liveClock: true,
+  clockTimezone: 'Asia/Kolkata',
+  clockFormat: 'HH:mm:ss' as 'HH:mm:ss' | 'HH:mm',
+  priority: 'High' as 'High' | 'Normal',
+}
 
 export const Campaigns: React.FC = () => {
-  const [campaigns, setCampaigns] = useState<CampaignItem[]>(DEFAULT_SAMPLE_CAMPAIGNS)
-  const [customers, setCustomers] = useState<CustomerTarget[]>([])
-  const [loading, setLoading] = useState(false)
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>('All')
-
-  // Pagination
-  const [currentPage, setCurrentPage] = useState(1)
-  const ITEMS_PER_PAGE = 8
-
-  // Modal States
-  const [isComposerOpen, setIsComposerOpen] = useState(false)
-  const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false)
-  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false)
-  const [isConfirmSendOpen, setIsConfirmSendOpen] = useState(false)
-  const [campaignToDelete, setCampaignToDelete] = useState<CampaignItem | null>(null)
-  const [campaignToSend, setCampaignToSend] = useState<CampaignItem | null>(null)
-  const [previewCampaign, setPreviewCampaign] = useState<CampaignItem | null>(null)
-  const [editingCampaignId, setEditingCampaignId] = useState<string | null>(null)
-
-  // Composer Form States
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
-  const [imageUrl, setImageUrl] = useState('')
-  const [smallIcon, setSmallIcon] = useState('car')
-  const [actionButtons, setActionButtons] = useState<ActionButton[]>([])
-  const [deepLink, setDeepLink] = useState('/book')
-  const [timerExpiry, setTimerExpiry] = useState('')
-  const [category, setCategory] = useState<'Promotional' | 'Transactional' | 'Alert' | 'Reminder' | 'Update'>('Promotional')
-  const [priority, setPriority] = useState<'Normal' | 'High'>('High')
-  const [sound, setSound] = useState(true)
-  const [vibration, setVibration] = useState(true)
-  const [targetAudience, setTargetAudience] = useState<'all' | 'selected_users' | 'segments' | 'topics'>('all')
-  const [targetUserIds, setTargetUserIds] = useState<string[]>([])
-  const [targetSegment, setTargetSegment] = useState('active_users')
-  const [targetTopic, setTargetTopic] = useState('all_users')
-  const [deliveryMode, setDeliveryMode] = useState<'now' | 'schedule'>('now')
-  const [scheduledTime, setScheduledTime] = useState('')
-
-  // Upload & submission states
-  const [uploadingFile, setUploadingFile] = useState(false)
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [sendingId, setSendingId] = useState<string | null>(null)
-
-  // Live Android Preview interactive controls
-  const [previewMode, setPreviewMode] = useState<'expanded' | 'collapsed'>('expanded')
-  const [previewTheme, setPreviewTheme] = useState<'dark' | 'light'>('dark')
-  const [customerSearchTerm, setCustomerSearchTerm] = useState('')
-
   const { showToast } = useToast()
-  const initialLoadDone = useRef(false)
+  const [campaigns, setCampaigns] = useState<CampaignItem[]>([])
+  const [targets, setTargets] = useState<CustomerTarget[]>([])
+  const [loading, setLoading] = useState(true)
+  const [setupError, setSetupError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [platformFilter, setPlatformFilter] = useState<'all' | 'app' | 'website'>('all')
+  const [form, setForm] = useState(emptyForm)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [composerOpen, setComposerOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [sendingId, setSendingId] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [trackingCampaign, setTrackingCampaign] = useState<CampaignItem | null>(null)
+  const [trackingLogs, setTrackingLogs] = useState<CampaignLog[]>([])
+  const [trackingLoading, setTrackingLoading] = useState(false)
 
-  // Fetch campaigns from Supabase
-  const fetchCampaigns = async (silent = false) => {
-    if (!silent && !initialLoadDone.current) setLoading(true)
-    try {
+  useEffect(() => () => {
+    if (imagePreview?.startsWith('blob:')) URL.revokeObjectURL(imagePreview)
+  }, [imagePreview])
+
+  const cacheRef = useRef<{ rows: CampaignItem[]; at: number } | null>(null)
+  const inflightRef = useRef<Promise<void> | null>(null)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const fetchCampaigns = async (force = false): Promise<void> => {
+    if (!force && cacheRef.current && Date.now() - cacheRef.current.at < CACHE_TTL) {
+      setCampaigns(cacheRef.current.rows)
+      return
+    }
+    if (inflightRef.current) return inflightRef.current
+
+    const run = async () => {
       const { data, error } = await supabase
         .from('notification_campaigns')
         .select('*')
         .order('created_at', { ascending: false })
 
       if (error) {
-        // Table might not exist yet if migration pending
-        console.warn('notification_campaigns notice:', error.message)
-      } else if (data && data.length > 0) {
-        setCampaigns(data as CampaignItem[])
+        setSetupError(error.message)
+        setCampaigns([])
+      } else {
+        const rows = ((data ?? []) as unknown as CampaignItem[])
+        cacheRef.current = { rows, at: Date.now() }
+        setCampaigns(rows)
+        setSetupError(null)
       }
-    } catch (err: any) {
-      console.warn('Campaign fetch notice:', err)
-    } finally {
       setLoading(false)
-      initialLoadDone.current = true
     }
+
+    inflightRef.current = run()
+    try { await inflightRef.current } finally { inflightRef.current = null }
   }
 
-  // Fetch customers for user selection
-  const fetchCustomers = async () => {
-    try {
-      const { data } = await supabase
-        .from('customers')
-        .select('id, name, phone, email')
-        .order('name', { ascending: true })
-      if (data && data.length > 0) setCustomers(data)
-    } catch (e) {
-      console.warn('Customer list fetch notice:', e)
+  // Target IDs must match user_fcm_tokens.user_id (the Supabase auth user),
+  // not customers.id. Only users with a live token can receive a push.
+  const fetchTargets = async () => {
+    const { data: tokenRows } = await supabase
+      .from('user_fcm_tokens')
+      .select('user_id')
+      .eq('is_active', true)
+
+    const ids = Array.from(
+      new Set((tokenRows ?? []).map((row) => row.user_id).filter(Boolean))
+    ) as string[]
+
+    if (!ids.length) {
+      setTargets([])
+      return
     }
+
+    const [customerResult, profileResult] = await Promise.all([
+      supabase.from('customers').select('id, user_id, name, phone, email').in('user_id', ids),
+      supabase.from('profiles').select('id, full_name, email, phone_number').in('id', ids),
+    ])
+
+    const profileById = new Map(
+      (profileResult.data ?? []).map((p) => [p.id, p] as const)
+    )
+
+    const rows: CustomerTarget[] = ids.map((id) => {
+      const customer = (customerResult.data ?? []).find((c) => c.user_id === id)
+      const profile = profileById.get(id)
+      return {
+        id,
+        name: customer?.name || profile?.full_name || profile?.email || id,
+        phone: customer?.phone || profile?.phone_number || null,
+        email: customer?.email || profile?.email || null,
+      }
+    }).sort((a, b) => a.name.localeCompare(b.name))
+
+    setTargets(rows)
   }
 
   useEffect(() => {
     fetchCampaigns()
-    fetchCustomers()
+    fetchTargets()
 
-    // Realtime updates
-    try {
-      const channel = supabase
-        .channel('campaigns-live-sync')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'notification_campaigns' }, () => {
-          fetchCampaigns(true)
-        })
-        .subscribe()
+    const schedule = () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null
+        fetchCampaigns(true)
+      }, 1200)
+    }
 
-      return () => {
-        supabase.removeChannel(channel)
-      }
-    } catch (e) {
-      console.warn('Realtime subscription notice:', e)
+    const channel = supabase
+      .channel('campaigns-live-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notification_campaigns' }, schedule)
+      .subscribe()
+
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+      supabase.removeChannel(channel)
     }
   }, [])
 
-  // File Upload with Image Compression strictly under 1MB
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
-    if (!allowedTypes.includes(file.type)) {
-      showToast('Unsupported format! Please upload JPG, PNG or WEBP.', 'warning')
-      return
-    }
-
-    setUploadingFile(true)
-    setUploadProgress(20)
-
+  const dispatch = async (campaign: CampaignItem) => {
+    setSendingId(campaign.id)
     try {
-      setUploadProgress(40)
-      const result = await compressImageWithStats(file, { maxWidth: 1200, maxHeight: 800, maxSizeMB: 0.95 })
-      const compressed = result.file
-      setUploadProgress(70)
+      const { data: sessionData } = await supabase.auth.getSession()
+      const accessToken = sessionData.session?.access_token ?? import.meta.env.VITE_SUPABASE_ANON_KEY
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-notification`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          type: campaign.target_audience === 'selected_users' && campaign.target_user_ids?.length
+            ? 'user' : 'broadcast',
+          userIds: campaign.target_user_ids ?? [],
+          title: campaign.title,
+          subtitle: campaign.subtitle ?? undefined,
+          body: campaign.body,
+          imageUrl: campaign.image_url ?? undefined,
+          deepLink: campaign.deep_link ?? '/book',
+          platform: campaign.platform ?? 'both',
+          campaignId: campaign.id,
+          actionButtons: normalizeActionButtons(campaign.action_buttons),
+          sound: campaign.sound ?? true,
+          vibration: campaign.vibration,
+          liveClock: campaign.live_clock ?? false,
+          clockTimezone: campaign.clock_timezone ?? 'Asia/Kolkata',
+          clockFormat: campaign.clock_format ?? 'HH:mm:ss',
+          priority: campaign.priority,
+          category: campaign.category,
+        }),
+      })
 
-      let finalUrl = ''
-
-      // Upload to Supabase Storage
-      try {
-        const fileExt = compressed.name.split('.').pop() || 'webp'
-        const fileName = `campaign_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`
-        const filePath = `campaigns/${fileName}`
-
-        const { error: uploadError } = await supabase.storage
-          .from('rwash-images')
-          .upload(filePath, compressed, {
-            contentType: compressed.type,
-            cacheControl: '3600',
-            upsert: false,
-          })
-
-        if (!uploadError) {
-          const { data } = supabase.storage.from('rwash-images').getPublicUrl(filePath)
-          if (data?.publicUrl) {
-            finalUrl = data.publicUrl
-          }
-        }
-      } catch (storageErr) {
-        console.warn('Storage notice:', storageErr)
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}))
+        throw new Error(err.error ?? 'Push service returned an error')
       }
-
-      // Fail-safe Data URL fallback if storage RLS or bucket is unavailable
-      if (!finalUrl) {
-        finalUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(reader.result as string)
-          reader.onerror = (err) => reject(err)
-          reader.readAsDataURL(compressed)
-        })
-      }
-
-      setImageUrl(finalUrl)
-      setUploadProgress(100)
-      showToast(`Banner image ready! Compressed: ${result.originalFormatted} ➔ ${result.compressedFormatted}`, 'success')
+      const result = await response.json()
+      showToast(`Sent to ${result.success ?? 0} devices${result.failed ? ` · ${result.failed} failed` : ''}`, 'success')
+      await fetchCampaigns(true)
     } catch (err: any) {
-      showToast('Upload error: ' + err.message, 'error')
+      await supabase.from('notification_campaigns').update({
+        status: 'Failed',
+        error_log: err.message ?? 'Send failed',
+      }).eq('id', campaign.id)
+      showToast(err.message ?? 'Send failed', 'error')
+      await fetchCampaigns(true)
     } finally {
-      setUploadingFile(false)
-      setUploadProgress(null)
-      e.target.value = ''
+      setSendingId(null)
     }
   }
 
-  // Open Composer in Add Mode
-  const handleOpenAdd = () => {
-    setEditingCampaignId(null)
-    setName('')
-    setDescription('')
-    setTitle('')
-    setBody('')
-    setImageUrl('')
-    setSmallIcon('car')
-    setActionButtons([
-      { id: 'btn_1', text: 'BOOK NOW', action_type: 'deep_link', action_url: '/book' },
-      { id: 'btn_2', text: 'VIEW DETAILS', action_type: 'deep_link', action_url: '/services' },
-    ])
-    setDeepLink('/book')
-    setTimerExpiry('')
-    setCategory('Promotional')
-    setPriority('High')
-    setSound(true)
-    setVibration(true)
-    setTargetAudience('all')
-    setTargetUserIds([])
-    setTargetSegment('active_users')
-    setTargetTopic('all_users')
-    setDeliveryMode('now')
-    setScheduledTime('')
-    setIsComposerOpen(true)
-  }
-
-  // Open Composer in Edit Mode
-  const handleOpenEdit = (c: CampaignItem) => {
-    setEditingCampaignId(c.id)
-    setName(c.name || '')
-    setDescription(c.description || '')
-    setTitle(c.title || '')
-    setBody(c.body || '')
-    setImageUrl(c.image_url || '')
-    setSmallIcon(c.small_icon || 'car')
-    setActionButtons(Array.isArray(c.action_buttons) ? c.action_buttons : [])
-    setDeepLink(c.deep_link || '/book')
-    setTimerExpiry(c.timer_expiry ? c.timer_expiry.substring(0, 16) : '')
-    setCategory(c.category || 'Promotional')
-    setPriority(c.priority || 'High')
-    setSound(c.sound !== false)
-    setVibration(c.vibration !== false)
-    setTargetAudience(c.target_audience || 'all')
-    setTargetUserIds(Array.isArray(c.target_user_ids) ? c.target_user_ids : [])
-    setTargetSegment(c.target_segment || 'active_users')
-    setTargetTopic(c.target_topic || 'all_users')
-    setDeliveryMode(c.scheduled_time ? 'schedule' : 'now')
-    setScheduledTime(c.scheduled_time ? c.scheduled_time.substring(0, 16) : '')
-    setIsComposerOpen(true)
-  }
-
-  // 1-Click Duplicate Campaign
-  const handleDuplicate = async (c: CampaignItem) => {
-    try {
-      const duplicateData = {
-        name: `${c.name} (Copy)`,
-        description: c.description,
-        title: c.title,
-        body: c.body,
-        image_url: c.image_url,
-        small_icon: c.small_icon,
-        action_buttons: c.action_buttons,
-        deep_link: c.deep_link,
-        timer_expiry: c.timer_expiry,
-        category: c.category,
-        priority: c.priority,
-        sound: c.sound,
-        vibration: c.vibration,
-        target_audience: c.target_audience,
-        target_user_ids: c.target_user_ids,
-        target_segment: c.target_segment,
-        target_topic: c.target_topic,
-        status: 'Draft',
-        total_targeted: 0,
-        successfully_sent: 0,
-        failed_send: 0,
-        clicked: 0,
-      }
-
-      const { error } = await supabase.from('notification_campaigns').insert([duplicateData])
-      if (error) throw error
-      showToast('Campaign duplicated as Draft!', 'success')
-      fetchCampaigns()
-    } catch (err: any) {
-      showToast('Failed to duplicate: ' + err.message, 'error')
-    }
-  }
-
-  // Save / Update Campaign
-  const handleSaveCampaign = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim() || !title.trim() || !body.trim()) {
-      showToast('Campaign Name, Notification Title and Message Body are required', 'warning')
+  const handleUpload = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      showToast('Please choose a JPEG, PNG or WebP image', 'warning')
       return
     }
-
-    setSubmitting(true)
+    const localPreview = URL.createObjectURL(file)
+    setImagePreview(localPreview)
+    setUploading(true)
     try {
-      const campaignPayload: any = {
-        name: name.trim(),
-        description: description.trim() || null,
-        title: title.trim(),
-        body: body.trim(),
-        image_url: imageUrl || null,
-        small_icon: smallIcon,
-        action_buttons: actionButtons,
-        deep_link: deepLink.trim() || '/',
-        timer_expiry: timerExpiry ? new Date(timerExpiry).toISOString() : null,
-        category,
-        priority,
-        sound,
-        vibration,
-        target_audience: targetAudience,
-        target_user_ids: targetAudience === 'selected_users' ? targetUserIds : [],
-        target_segment: targetAudience === 'segments' ? targetSegment : null,
-        target_topic: targetAudience === 'topics' ? targetTopic.trim() : null,
-        scheduled_time: deliveryMode === 'schedule' && scheduledTime ? new Date(scheduledTime).toISOString() : null,
-        status: deliveryMode === 'schedule' ? 'Scheduled' : 'Draft',
+      const { file: compressed } = await compressImageWithStats(file, {
+        maxWidth: 1200, maxHeight: 800, maxSizeMB: 0.95,
+      })
+      const ext = compressed.name.split('.').pop() || 'webp'
+      const path = `campaigns/campaign_${Date.now()}.${ext}`
+      const { error } = await supabase.storage.from('rwash-images').upload(path, compressed, {
+        contentType: compressed.type, upsert: true,
+      })
+      if (error) throw error
+      const { data } = supabase.storage.from('rwash-images').getPublicUrl(path)
+      setForm((f) => ({ ...f, imageUrl: data.publicUrl }))
+      setImagePreview(data.publicUrl)
+      showToast('Image uploaded', 'success')
+    } catch (err: any) {
+      setImagePreview(null)
+      showToast(`Image upload failed: ${err.message}`, 'error')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const openComposer = (campaign?: CampaignItem) => {
+    if (campaign) {
+      setEditingId(campaign.id)
+      setImagePreview(campaign.image_url ?? null)
+      setForm({
+        name: campaign.name,
+        title: campaign.title,
+        subtitle: campaign.subtitle ?? '',
+        body: campaign.body,
+        deepLink: campaign.deep_link ?? '/book',
+        imageUrl: campaign.image_url,
+        platform: campaign.platform ?? 'both',
+        audience: campaign.target_audience === 'selected_users' ? 'selected_users' : 'all',
+        selectedIds: campaign.target_user_ids ?? [],
+        actionButtons: normalizeActionButtons(campaign.action_buttons),
+        sound: campaign.sound ?? true,
+        vibration: campaign.vibration ?? true,
+        liveClock: campaign.live_clock ?? false,
+        clockTimezone: campaign.clock_timezone ?? 'Asia/Kolkata',
+        clockFormat: campaign.clock_format === 'HH:mm' ? 'HH:mm' : 'HH:mm:ss',
+        priority: campaign.priority === 'Normal' ? 'Normal' : 'High',
+      })
+    } else {
+      setEditingId(null)
+      setImagePreview(null)
+      setForm(emptyForm)
+    }
+    setComposerOpen(true)
+  }
+
+  const handleSave = async (sendNow: boolean) => {
+    if (!form.name.trim() || !form.title.trim() || !form.body.trim()) {
+      showToast('Name, title and message are required', 'warning')
+      return
+    }
+    setSaving(true)
+    try {
+      const payload: any = {
+        name: form.name.trim(),
+        title: form.title.trim(),
+        subtitle: form.subtitle.trim() || null,
+        body: form.body.trim(),
+        image_url: form.imageUrl || null,
+        deep_link: form.deepLink.trim() || '/book',
+        platform: form.platform,
+        target_audience: form.audience,
+        target_user_ids: form.audience === 'selected_users' ? form.selectedIds : [],
+        action_buttons: form.actionButtons,
+        sound: form.sound,
+        vibration: form.vibration,
+        live_clock: form.liveClock,
+        clock_timezone: form.clockTimezone,
+        clock_format: form.clockFormat,
+        priority: form.priority,
+        status: sendNow ? 'Sending' : 'Draft',
         updated_at: new Date().toISOString(),
       }
 
-      if (editingCampaignId) {
-        const { error } = await supabase
-          .from('notification_campaigns')
-          .update(campaignPayload)
-          .eq('id', editingCampaignId)
+      let id = editingId
+      if (editingId) {
+        const { error } = await supabase.from('notification_campaigns').update(payload).eq('id', editingId)
         if (error) throw error
-        showToast('Campaign updated successfully!', 'success')
       } else {
-        const { error } = await supabase
-          .from('notification_campaigns')
-          .insert([campaignPayload])
+        const { data, error } = await supabase.from('notification_campaigns').insert([payload]).select('id').single()
         if (error) throw error
-        showToast('Campaign created successfully!', 'success')
+        id = (data as any)?.id
       }
 
-      setIsComposerOpen(false)
-      fetchCampaigns()
-    } catch (err: any) {
-      showToast('Error saving campaign: ' + err.message, 'error')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  // Delete Campaign
-  const handleDeleteConfirm = async () => {
-    if (!campaignToDelete) return
-    setSubmitting(true)
-    try {
-      const { error } = await supabase
-        .from('notification_campaigns')
-        .delete()
-        .eq('id', campaignToDelete.id)
-
-      if (error) throw error
-      showToast('Campaign deleted permanently', 'success')
-      setIsConfirmDeleteOpen(false)
-      setCampaignToDelete(null)
-      fetchCampaigns()
-    } catch (err: any) {
-      showToast('Delete failed: ' + err.message, 'error')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  // Dispatch / Send Campaign Immediately via Supabase Edge Function
-  const handleSendConfirm = async () => {
-    if (!campaignToSend) return
-    setSendingId(campaignToSend.id)
-    setIsConfirmSendOpen(false)
-
-    try {
-      // Update campaign status to Sending first
-      await supabase
-        .from('notification_campaigns')
-        .update({ status: 'Sending', updated_at: new Date().toISOString() })
-        .eq('id', campaignToSend.id)
-
-      // Determine FCM type and targeting
-      let fcmType: 'broadcast' | 'topic' | 'user' = 'broadcast'
-      let fcmTopic: string | undefined
-      let fcmUserIds: string[] | undefined
-
-      if (campaignToSend.target_audience === 'topics' && campaignToSend.target_topic) {
-        fcmType = 'topic'
-        fcmTopic = campaignToSend.target_topic
-      } else if (campaignToSend.target_audience === 'selected_users' && campaignToSend.target_user_ids?.length) {
-        fcmType = 'user'
-        fcmUserIds = campaignToSend.target_user_ids
-      } else if (campaignToSend.target_audience === 'segments') {
-        // segments map to topic
-        fcmType = 'topic'
-        fcmTopic = campaignToSend.target_segment ?? 'all_users'
+      setComposerOpen(false)
+      await fetchCampaigns(true)
+      if (sendNow && id) {
+        const created = campaigns.find((c) => c.id === id) ?? {
+          ...(payload as CampaignItem), id, created_at: new Date().toISOString(),
+        }
+        await dispatch(created as CampaignItem)
       } else {
-        fcmType = 'broadcast'
+        showToast('Notification saved', 'success')
       }
-
-      // Call Supabase Edge Function (Firebase Admin SDK on server-side — no credentials in frontend)
-      const { data: sessionData } = await supabase.auth.getSession()
-      const accessToken = sessionData.session?.access_token ?? import.meta.env.VITE_SUPABASE_ANON_KEY
-
-      const edgeFunctionUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-notification`
-
-      const payload = {
-        type: fcmType,
-        topic: fcmTopic,
-        userIds: fcmUserIds,
-        title: campaignToSend.title,
-        body: campaignToSend.body,
-        imageUrl: campaignToSend.image_url ?? undefined,
-        deepLink: campaignToSend.deep_link ?? '/',
-        campaignId: campaignToSend.id,
-        actionButtons: campaignToSend.action_buttons ?? [],
-        sound: campaignToSend.sound,
-        vibration: campaignToSend.vibration,
-        priority: campaignToSend.priority,
-        timerExpiry: campaignToSend.timer_expiry ?? undefined,
-        category: campaignToSend.category,
-      }
-
-      const response = await fetch(edgeFunctionUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      })
-
-      if (response.ok) {
-        const result = await response.json()
-        const sentCount = result.success ?? 0
-        const failedCount = result.failed ?? 0
-        showToast(
-          `🚀 Campaign sent! Delivered: ${sentCount}, Failed: ${failedCount}`,
-          sentCount > 0 ? 'success' : 'warning'
-        )
-      } else {
-        const errData = await response.json().catch(() => ({}))
-        // Edge Function returned error — mark campaign as Failed
-        await supabase
-          .from('notification_campaigns')
-          .update({
-            status: 'Failed',
-            error_log: errData.error ?? 'Edge Function returned an error',
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', campaignToSend.id)
-        showToast('Send failed: ' + (errData.error ?? 'Unknown error'), 'error')
-      }
-
-      fetchCampaigns(true)
     } catch (err: any) {
-      // Network / unexpected error — mark as Failed
-      await supabase
-        .from('notification_campaigns')
-        .update({
-          status: 'Failed',
-          error_log: err.message ?? 'Network error',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', campaignToSend.id)
-      showToast('Failed to dispatch campaign: ' + err.message, 'error')
-      fetchCampaigns(true)
+      showToast(err.message ?? 'Could not save notification', 'error')
     } finally {
-      setSendingId(null)
-      setCampaignToSend(null)
+      setSaving(false)
     }
   }
 
-  // Action button builder helpers
-  const addActionButton = () => {
-    if (actionButtons.length >= 3) {
-      showToast('Android supports maximum 3 action buttons per notification', 'info')
-      return
+  const handleDelete = async (campaign: CampaignItem) => {
+    if (!window.confirm(`Delete "${campaign.name}"?`)) return
+    const { error } = await supabase.from('notification_campaigns').delete().eq('id', campaign.id)
+    if (error) showToast(error.message, 'error')
+    else {
+      showToast('Notification deleted', 'success')
+      await fetchCampaigns(true)
     }
-    const newId = `btn_${Date.now()}`
-    setActionButtons(prev => [...prev, { id: newId, text: 'ACTION', action_type: 'deep_link', action_url: '/book' }])
   }
 
-  const updateActionButton = (idx: number, field: keyof ActionButton, val: any) => {
-    setActionButtons(prev => {
-      const copy = [...prev]
-      copy[idx] = { ...copy[idx], [field]: val }
-      return copy
-    })
+  const openTracking = async (campaign: CampaignItem) => {
+    setTrackingCampaign(campaign)
+    setTrackingLogs([])
+    setTrackingLoading(true)
+    const { data, error } = await supabase
+      .from('notification_campaign_logs')
+      .select('id,event,platform,token_hint,detail,created_at')
+      .eq('campaign_id', campaign.id)
+      .order('created_at', { ascending: false })
+      .limit(30)
+    if (error) showToast(error.message, 'error')
+    else setTrackingLogs((data ?? []) as CampaignLog[])
+    setTrackingLoading(false)
   }
 
-  const removeActionButton = (idx: number) => {
-    setActionButtons(prev => prev.filter((_, i) => i !== idx))
-  }
-
-  // Toggle user in targetUserIds
-  const toggleCustomerSelection = (id: string) => {
-    setTargetUserIds(prev =>
-      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
-    )
-  }
-
-  // Filter & Search Calculations
-  const filteredCampaigns = campaigns.filter(c => {
-    const matchesSearch =
-      c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.body.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesStatus = statusFilter === 'All' || c.status === statusFilter
-    return matchesSearch && matchesStatus
+  const filtered = campaigns.filter((c) => {
+    const matchesSearch = `${c.name} ${c.title} ${c.body}`.toLowerCase().includes(search.toLowerCase())
+    const matchesPlatform = platformFilter === 'all' || (c.platform ?? 'both') === platformFilter
+    return matchesSearch && matchesPlatform
   })
 
-  // Pagination calculation
-  const totalPages = Math.ceil(filteredCampaigns.length / ITEMS_PER_PAGE) || 1
-  const paginatedCampaigns = filteredCampaigns.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  )
+  const totalSent = campaigns.reduce((sum, c) => sum + (c.successfully_sent ?? 0), 0)
+  const activeCount = campaigns.filter((c) => c.status === 'Sending' || c.status === 'Scheduled').length
 
-  // Analytics Metrics
-  const totalCampaignsCount = campaigns.length
-  const sentCampaignsCount = campaigns.filter(c => c.status === 'Sent').length
-  const scheduledCount = campaigns.filter(c => c.status === 'Scheduled').length
-  const totalTargetedSum = campaigns.reduce((acc, c) => acc + (c.total_targeted || 0), 0)
-  const totalSentSum = campaigns.reduce((acc, c) => acc + (c.successfully_sent || 0), 0)
-  const totalClicksSum = campaigns.reduce((acc, c) => acc + (c.clicked || 0), 0)
-
-  // Filtered customer list for user picker
-  const filteredCustomers = customers.filter(c =>
-    c.name.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
-    (c.phone && c.phone.includes(customerSearchTerm)) ||
-    (c.email && c.email.toLowerCase().includes(customerSearchTerm.toLowerCase()))
-  )
+  const cardClass = 'rounded-3xl border border-border-button-default bg-background-primary-default shadow-xs'
+  const labelClass = 'text-body-2-semibold text-text-secondary'
+  const fieldClass = 'w-full'
 
   return (
-    <div className="space-y-6">
-      {/* 1. Header with Breadcrumbs & Action Button */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 animate-fade-in">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-400 dark:text-slate-500 mb-1">
-            <span>Admin</span>
-            <span>/</span>
-            <span className="text-[#8C471E] dark:text-[#E69D62]">Push Notifications</span>
-          </div>
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-white tracking-tight flex items-center gap-2.5">
-            <Bell className="h-6 w-6 text-[#8C471E] dark:text-[#E69D62]" />
-            <span>Push Notifications</span>
+    <div className="animate-fade-in space-y-6 font-sans">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="flex items-center gap-2 text-title-1-semibold text-text-primary">
+            <RiNotification3Line className="size-6 text-foreground-icon-secondary" aria-hidden />
+            Push Notifications
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5 font-medium">
-            Compose and broadcast rich push notifications with banner media, deep links & live Android preview.
+          <p className="text-body-2-medium text-text-secondary">
+            Compose once from the database. App, website, or both.
           </p>
         </div>
-
-        <button
-          onClick={handleOpenAdd}
-          className="flex items-center justify-center gap-2 px-5 py-3 bg-[#8C471E] hover:bg-[#6F3717] dark:bg-[#A65D2E] dark:hover:bg-[#8C471E] text-white font-bold text-sm rounded-2xl transition-all shadow-md active:scale-95 cursor-pointer"
-        >
-          <Plus className="h-5 w-5" />
-          <span>New Notification</span>
-        </button>
+        <Button variant="primary" leadingIcon={RiAddLine} onClick={() => openComposer()}>
+          New notification
+        </Button>
       </div>
 
-      {/* 2. Campaign Analytics Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5 sm:gap-4">
-        <div className="bg-white dark:bg-[#1E0F07] p-4 rounded-2xl border border-slate-200 dark:border-[#52270D] shadow-xs">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-bold">
-            <span>Total Notifications</span>
-            <Layers className="h-4 w-4 text-[#8C471E] dark:text-[#E69D62]" />
-          </div>
-          <div className="text-2xl font-black text-slate-800 dark:text-white mt-1">
-            {totalCampaignsCount}
-          </div>
-          <div className="text-[10px] text-slate-400 font-semibold mt-0.5">
-            {scheduledCount} scheduled
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#1E0F07] p-4 rounded-2xl border border-slate-200 dark:border-[#52270D] shadow-xs">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-bold">
-            <span>Dispatched</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-            {sentCampaignsCount}
-          </div>
-          <div className="text-[10px] text-emerald-600 font-semibold mt-0.5">
-            Delivered successfully
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#1E0F07] p-4 rounded-2xl border border-slate-200 dark:border-[#52270D] shadow-xs">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-bold">
-            <span>Audience Targeted</span>
-            <Users className="h-4 w-4 text-blue-500" />
-          </div>
-          <div className="text-2xl font-black text-slate-800 dark:text-white mt-1">
-            {totalTargetedSum.toLocaleString()}
-          </div>
-          <div className="text-[10px] text-slate-400 font-semibold mt-0.5">
-            Total recipient pool
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#1E0F07] p-4 rounded-2xl border border-slate-200 dark:border-[#52270D] shadow-xs">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-bold">
-            <span>Total Delivered</span>
-            <Send className="h-4 w-4 text-indigo-500" />
-          </div>
-          <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
-            {totalSentSum.toLocaleString()}
-          </div>
-          <div className="text-[10px] text-slate-400 font-semibold mt-0.5">
-            FCM push deliveries
-          </div>
-        </div>
-
-        <div className="col-span-2 md:col-span-1 bg-white dark:bg-[#1E0F07] p-4 rounded-2xl border border-slate-200 dark:border-[#52270D] shadow-xs">
-          <div className="flex items-center justify-between text-slate-400 text-xs font-bold">
-            <span>Interactions</span>
-            <Percent className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">
-            {totalClicksSum}
-          </div>
-          <div className="text-[10px] text-slate-400 font-semibold mt-0.5">
-            Notification deep clicks
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Search and Status Filter Bar */}
-      <div className="bg-white dark:bg-[#1E0F07] p-4 rounded-2xl border border-slate-200 dark:border-[#52270D] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="relative flex-1">
-          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-            <Search className="h-4 w-4" />
+      {setupError && (
+        <div className="flex items-start gap-2 rounded-2xl border border-border-button-default bg-background-secondary-default p-4 text-body-2-medium text-text-primary">
+          <RiErrorWarningLine className="mt-0.5 size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+          <span>
+            Notification tables are not ready in Supabase. Apply{' '}
+            <code className="font-mono">supabase/migrations/20261129_platform_aware_settings_and_fcm.sql</code>{' '}
+            to enable saving and sending. ({setupError})
           </span>
-          <input
-            type="text"
-            placeholder="Search campaign name, title or message..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
-          />
-        </div>
-
-        {/* Status Pills */}
-        <div className="flex overflow-x-auto gap-1.5 pb-1 md:pb-0 scrollbar-none">
-          {['All', 'Draft', 'Scheduled', 'Sending', 'Sent', 'Failed'].map((st) => (
-            <button
-              key={st}
-              onClick={() => { setStatusFilter(st); setCurrentPage(1); }}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                statusFilter === st
-                  ? 'bg-[#8C471E] text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-              }`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 4. Campaigns Listing Table / Cards */}
-      {loading ? (
-        <div className="bg-white dark:bg-[#1E0F07] p-8 rounded-2xl border border-slate-200 dark:border-[#52270D]">
-          <SkeletonLoader rows={4} />
-        </div>
-      ) : filteredCampaigns.length === 0 ? (
-        <div className="bg-white dark:bg-[#1E0F07] rounded-3xl border border-slate-200 dark:border-[#52270D] py-16 text-center shadow-xs">
-          <div className="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-2xl flex items-center justify-center text-slate-400 mx-auto mb-4">
-            <Bell className="h-8 w-8" />
-          </div>
-          <h3 className="text-lg font-bold text-slate-800 dark:text-white">No Campaigns Found</h3>
-          <p className="text-slate-400 text-xs mt-1 max-w-sm mx-auto">
-            {searchTerm || statusFilter !== 'All'
-              ? 'No notifications match your current filter criteria.'
-              : 'Create your first push notification campaign to engage customers.'}
-          </p>
-          <button
-            onClick={handleOpenAdd}
-            className="mt-5 inline-flex items-center gap-2 px-4 py-2 bg-[#8C471E] hover:bg-[#6F3717] text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Create Campaign</span>
-          </button>
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-[#1E0F07] rounded-2xl border border-slate-200 dark:border-[#52270D] overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase font-black text-[10px] tracking-wider">
-                <tr>
-                  <th className="py-3.5 px-4">Campaign</th>
-                  <th className="py-3.5 px-4">Notification Content</th>
-                  <th className="py-3.5 px-4">Audience</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4">Delivery Performance</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {paginatedCampaigns.map((c) => {
-                  const percent = c.total_targeted > 0 ? Math.round((c.successfully_sent / c.total_targeted) * 100) : 0
-                  return (
-                    <tr key={c.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors">
-                      {/* Campaign Meta */}
-                      <td className="py-4 px-4 align-top">
-                        <div className="flex items-start gap-3">
-                          {c.image_url ? (
-                            <img
-                              src={c.image_url}
-                              alt="Banner"
-                              className="w-12 h-12 rounded-xl object-cover border border-slate-200 dark:border-slate-800 flex-shrink-0"
-                            />
-                          ) : (
-                            <div className="w-12 h-12 rounded-xl bg-[#FDF0E6] dark:bg-[#2A1408] border border-[#E6CBB2] dark:border-[#52270D] flex items-center justify-center text-[#8C471E] dark:text-[#E69D62] flex-shrink-0">
-                              <Bell className="h-5 w-5" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-800 dark:text-white truncate text-sm max-w-[180px]">
-                              {c.name}
-                            </div>
-                            <div className="text-[10px] text-slate-400 mt-0.5">
-                              {new Date(c.created_at).toLocaleDateString()}
-                            </div>
-                            <span className="inline-block mt-1 text-[9px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                              {c.category}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Content Preview */}
-                      <td className="py-4 px-4 align-top max-w-[280px]">
-                        <div className="font-bold text-slate-800 dark:text-white truncate text-xs">
-                          {c.title}
-                        </div>
-                        <p className="text-slate-500 dark:text-slate-400 line-clamp-2 text-[11px] mt-0.5 leading-relaxed font-normal">
-                          {c.body}
-                        </p>
-                        {c.action_buttons && c.action_buttons.length > 0 && (
-                          <div className="flex gap-1 mt-1.5 flex-wrap">
-                            {c.action_buttons.map((btn, idx) => (
-                              <span
-                                key={idx}
-                                className="text-[9px] font-bold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300 border border-blue-200/50"
-                              >
-                                {btn.text}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Audience */}
-                      <td className="py-4 px-4 align-top">
-                        <div className="space-y-1">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                            {c.target_audience === 'all' && '🌐 All Users'}
-                            {c.target_audience === 'selected_users' && `👥 ${c.target_user_ids?.length || 0} Custom Users`}
-                            {c.target_audience === 'segments' && `🎯 Segment: ${c.target_segment}`}
-                            {c.target_audience === 'topics' && `📢 Topic: ${c.target_topic}`}
-                          </span>
-                          {c.timer_expiry && (
-                            <div className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
-                              <Clock className="h-3 w-3" />
-                              <span>Expires: {new Date(c.timer_expiry).toLocaleDateString()}</span>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-4 px-4 align-top">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider ${
-                            c.status === 'Sent'
-                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900'
-                              : c.status === 'Sending'
-                              ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200 dark:border-amber-900 animate-pulse'
-                              : c.status === 'Scheduled'
-                              ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border border-blue-200 dark:border-blue-900'
-                              : c.status === 'Failed'
-                              ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-900'
-                              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                          }`}
-                        >
-                          {c.status === 'Sent' && <CheckCircle2 className="h-3 w-3" />}
-                          {c.status === 'Sending' && <Spinner size="small" />}
-                          {c.status === 'Scheduled' && <Clock className="h-3 w-3" />}
-                          {c.status === 'Failed' && <XCircle className="h-3 w-3" />}
-                          <span>{c.status}</span>
-                        </span>
-                        {c.sent_at && (
-                          <div className="text-[10px] text-slate-400 mt-1">
-                            {new Date(c.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Delivery Performance */}
-                      <td className="py-4 px-4 align-top">
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                            <span>{c.successfully_sent} sent</span>
-                            <span className="text-slate-400">{percent}%</span>
-                          </div>
-                          <div className="w-28 bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                            <div
-                              className="bg-emerald-500 h-full rounded-full transition-all duration-300"
-                              style={{ width: `${percent}%` }}
-                            />
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            Targeted: {c.total_targeted} • Clicks: {c.clicked || 0}
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Action buttons */}
-                      <td className="py-4 px-4 align-top text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* Send Now Button */}
-                          {c.status !== 'Sent' && (
-                            <button
-                              onClick={() => { setCampaignToSend(c); setIsConfirmSendOpen(true); }}
-                              disabled={sendingId === c.id}
-                              className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:hover:bg-emerald-900 dark:text-emerald-300 rounded-lg transition-colors cursor-pointer"
-                              title="Send Immediately"
-                            >
-                              {sendingId === c.id ? <Spinner size="small" /> : <Send className="h-4 w-4" />}
-                            </button>
-                          )}
-
-                          {/* Preview Button */}
-                          <button
-                            onClick={() => { setPreviewCampaign(c); setIsPreviewModalOpen(true); }}
-                            className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-                            title="Live Android Preview"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </button>
-
-                          {/* Edit Button */}
-                          <button
-                            onClick={() => handleOpenEdit(c)}
-                            className="p-1.5 text-slate-500 hover:text-[#8C471E] hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-                            title="Edit Campaign"
-                          >
-                            <Edit2 className="h-4 w-4" />
-                          </button>
-
-                          {/* Duplicate */}
-                          <button
-                            onClick={() => handleDuplicate(c)}
-                            className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors cursor-pointer"
-                            title="Duplicate Campaign"
-                          >
-                            <Copy className="h-4 w-4" />
-                          </button>
-
-                          {/* Delete */}
-                          <button
-                            onClick={() => { setCampaignToDelete(c); setIsConfirmDeleteOpen(true); }}
-                            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors cursor-pointer"
-                            title="Delete Campaign"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-[11px] text-slate-400 font-semibold">
-                Showing Page {currentPage} of {totalPages}
-              </span>
-              <div className="flex gap-2">
-                <button
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
-                  className="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold disabled:opacity-40 cursor-pointer"
-                >
-                  <ChevronLeft className="h-4 w-4 inline" /> Prev
-                </button>
-                <button
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
-                  className="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold disabled:opacity-40 cursor-pointer"
-                >
-                  Next <ChevronRight className="h-4 w-4 inline" />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* 5. COMPOSER MODAL (Full 2-Column Responsive Layout) */}
-      {/* ===================================================================== */}
-      <Modal
-        isOpen={isComposerOpen}
-        onClose={() => setIsComposerOpen(false)}
-        title={editingCampaignId ? 'Edit Push Notification' : 'Create Push Notification'}
-        size="xl"
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 max-h-[80vh] overflow-y-auto pr-1">
-          {/* Left Column: Composer Form (7 cols) */}
-          <form onSubmit={handleSaveCampaign} className="lg:col-span-7 space-y-5">
-            {/* 1. Campaign Name & Category */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                1. Campaign Identity
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="col-span-2">
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Internal Campaign Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Monsoon Special Foam Bath Alert"
-                    className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
-                  />
-                </div>
+      <div className={cx(cardClass, 'grid grid-cols-1 gap-4 p-5 sm:grid-cols-3')}>
+        <div className="flex flex-col gap-1">
+          <p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">Saved notifications</p>
+          <p className="text-title-1-semibold text-text-primary">{campaigns.length}</p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">Delivered</p>
+          <p className="text-title-1-semibold text-text-primary">{totalSent}</p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">In progress</p>
+          <p className="text-title-1-semibold text-text-primary">{activeCount}</p>
+        </div>
+      </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Notification Category
-                  </label>
-                  <select
-                    value={category}
-                    onChange={(e: any) => setCategory(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white"
-                  >
-                    <option value="Promotional">Promotional Offer</option>
-                    <option value="Transactional">Transactional / Order</option>
-                    <option value="Alert">Important Alert</option>
-                    <option value="Reminder">Service Reminder</option>
-                    <option value="Update">App / Service Update</option>
-                  </select>
-                </div>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <SearchField
+          aria-label="Search notifications"
+          shape="rounded"
+          value={search}
+          onChange={setSearch}
+          placeholder="Search notifications"
+          className="flex-1"
+        />
+        <Select
+          aria-label="Platform filter"
+          selectedKey={platformFilter}
+          onSelectionChange={(key) => setPlatformFilter(key as typeof platformFilter)}
+        >
+          <SelectItem id="all">All platforms</SelectItem>
+          <SelectItem id="app">App</SelectItem>
+          <SelectItem id="website">Website</SelectItem>
+        </Select>
+      </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Priority
-                  </label>
-                  <select
-                    value={priority}
-                    onChange={(e: any) => setPriority(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white"
-                  >
-                    <option value="High">High (Heads-up alert)</option>
-                    <option value="Normal">Normal</option>
-                  </select>
+      {loading ? (
+        <div className="flex items-center gap-3 text-body-2-medium text-text-secondary">
+          <Spinner size="sm" aria-label="Loading notifications" />
+          Loading notifications…
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className={cx(cardClass, 'flex flex-col items-center gap-2 py-12 text-center')}>
+          <div className="space-y-2">
+            <p className="text-body-medium text-text-primary">
+              {setupError ? 'Notification tables are not ready' : 'No notifications yet'}
+            </p>
+            <p className="text-body-2-regular text-text-secondary">
+              {setupError ? 'Apply the migration, then refresh this page.' : 'Create one to send a push to your customers.'}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3">
+          {filtered.map((c) => (
+            <div
+              key={c.id}
+              className={cx(cardClass, 'flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between')}
+            >
+              <div className="min-w-0">
+                <p className="truncate text-body-medium text-text-primary">{c.title}</p>
+                <p className="mt-0.5 truncate text-body-2-regular text-text-secondary">{c.body}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Chip color="gray" variant="caption">{c.platform ?? 'both'}</Chip>
+                  <Chip color="blue" variant="caption">{c.status}</Chip>
+                  <Chip color="lime" variant="caption">{c.successfully_sent ?? 0} sent</Chip>
+                  <Chip color="rose" variant="caption">{c.failed_send ?? 0} failed</Chip>
+                  <Chip color="orange" variant="caption">{c.clicked ?? 0} clicks</Chip>
                 </div>
               </div>
-            </div>
-
-            {/* 2. Message Title and Body */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                2. Notification Content
-              </span>
-
-              <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                    Push Notification Title *
-                  </label>
-                  <span className="text-[10px] text-slate-400">{title.length}/65</span>
-                </div>
-                <input
-                  type="text"
-                  required
-                  maxLength={100}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. 🌧️ Monsoon Special: Flat 20% OFF Ceramic Wash"
-                  className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                    Push Message Body *
-                  </label>
-                  <span className="text-[10px] text-slate-400">{body.length}/240</span>
-                </div>
-                <textarea
-                  required
-                  rows={3}
-                  maxLength={300}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  placeholder="Keep your car paint protected from acid rain & swirl marks. Book an express detailing session today!"
-                  className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#8C471E]"
-                />
-              </div>
-            </div>
-
-            {/* 3. Media & Banner Upload */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                  3. Banner Image Media (Optional)
-                </span>
-                <span className="text-[10px] text-slate-400 font-semibold">Max 1MB (auto-compressed)</span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <label className="flex items-center justify-center gap-2 px-3.5 py-2 bg-white dark:bg-slate-800 hover:bg-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors">
-                  <Upload className="h-4 w-4 text-[#8C471E]" />
-                  <span>{uploadingFile ? 'Compressing & Uploading...' : 'Upload Banner'}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFileUpload}
-                    className="hidden"
-                    disabled={uploadingFile}
-                  />
-                </label>
-                {imageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setImageUrl('')}
-                    className="text-xs text-rose-600 hover:underline cursor-pointer font-semibold"
-                  >
-                    Remove Image
-                  </button>
-                )}
-                {uploadingFile && <Spinner size="small" />}
-              </div>
-
-              {uploadProgress !== null && (
-                <div className="w-full bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-[#8C471E] h-full rounded-full transition-all duration-300"
-                    style={{ width: `${uploadProgress}%` }}
-                  />
-                </div>
-              )}
-
-              {imageUrl && (
-                <div className="relative h-28 w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950">
-                  <img src={imageUrl} alt="Banner Preview" className="h-full w-full object-cover" />
-                </div>
-              )}
-            </div>
-
-            {/* 4. Action Buttons & Deep Link */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                  4. Action Buttons & Deep Links
-                </span>
-                <button
-                  type="button"
-                  onClick={addActionButton}
-                  disabled={actionButtons.length >= 3}
-                  className="text-xs text-[#8C471E] dark:text-[#E69D62] font-bold hover:underline disabled:opacity-40 cursor-pointer"
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Button
+                  variant="primary"
+                  size="small"
+                  disabled={sendingId === c.id}
+                  onClick={() => dispatch(c)}
                 >
-                  + Add Action Button
-                </button>
+                  {sendingId === c.id ? 'Sending…' : c.status === 'Sent' ? 'Send again' : 'Send'}
+                </Button>
+                <Button variant="secondary" size="small" onClick={() => openTracking(c)}>Track</Button>
+                <Button variant="secondary" size="small" onClick={() => openComposer(c)}>Edit</Button>
+                <Button
+                  variant="danger"
+                  size="small"
+                  leadingIcon={RiDeleteBinLine}
+                  onClick={() => handleDelete(c)}
+                >
+                  Delete
+                </Button>
               </div>
+            </div>
+          ))}
+        </div>
+      )}
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Primary Tap Route / Deep Link
-                </label>
-                <input
-                  type="text"
-                  value={deepLink}
-                  onChange={(e) => setDeepLink(e.target.value)}
-                  placeholder="/book or /services or https://..."
-                  className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white focus:outline-none"
+      {composerOpen && (
+        <Modal isOpen={composerOpen} onOpenChange={(open) => setComposerOpen(open)} size="xl">
+          <form
+            onSubmit={(e) => { e.preventDefault(); handleSave(false) }}
+            className="flex min-h-0 flex-col"
+          >
+            <ModalHeader
+              title={editingId ? 'Edit notification' : 'New notification'}
+              showCloseButton={false}
+            />
+            <ModalBody className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  label="Internal name"
+                  className={fieldClass}
+                  value={form.name}
+                  onChange={(value) => setForm({ ...form, name: value })}
+                  placeholder="e.g. Weekend offer"
                 />
+                <div className="space-y-1">
+                  <span className={labelClass}>Platform</span>
+                  <Select
+                    aria-label="Platform"
+                    className={fieldClass}
+                    selectedKey={form.platform}
+                    onSelectionChange={(key) => setForm({ ...form, platform: key as typeof form.platform })}
+                  >
+                    <SelectItem id="both">App and Website</SelectItem>
+                    <SelectItem id="app">Android App</SelectItem>
+                    <SelectItem id="website">Website</SelectItem>
+                  </Select>
+                </div>
               </div>
 
-              {actionButtons.map((btn, idx) => (
-                <div key={btn.id || idx} className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={btn.text}
-                    onChange={(e) => updateActionButton(idx, 'text', e.target.value.toUpperCase())}
-                    placeholder="BUTTON TEXT"
-                    className="w-1/3 px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold"
+              <Input
+                label="Notification title"
+                className={fieldClass}
+                value={form.title}
+                onChange={(value) => setForm({ ...form, title: value })}
+                placeholder="Short, clear headline"
+              />
+
+              <Input
+                label="Subtitle"
+                className={fieldClass}
+                value={form.subtitle}
+                onChange={(value) => setForm({ ...form, subtitle: value })}
+                placeholder="Shown above the message on supported devices"
+              />
+
+              <Textarea
+                label="Message"
+                className={fieldClass}
+                value={form.body}
+                onChange={(value) => setForm({ ...form, body: value })}
+                placeholder="What should the customer read?"
+                rows={3}
+              />
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Input
+                    label="Deep link / redirect"
+                    className={fieldClass}
+                    value={form.deepLink}
+                    onChange={(value) => setForm({ ...form, deepLink: value })}
+                    placeholder="/book, https://… or myapp://offer"
                   />
-                  <input
-                    type="text"
-                    value={btn.action_url}
-                    onChange={(e) => updateActionButton(idx, 'action_url', e.target.value)}
-                    placeholder="Route e.g. /book"
-                    className="flex-1 px-2 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeActionButton(idx)}
-                    className="text-slate-400 hover:text-rose-500 p-1"
+                  <p className="text-body-2-regular text-text-tertiary">
+                    Tapping the notification opens this destination in the app or website.
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <span className={labelClass}>Audience</span>
+                  <Select
+                    aria-label="Audience"
+                    className={fieldClass}
+                    selectedKey={form.audience}
+                    onSelectionChange={(key) => setForm({ ...form, audience: key as typeof form.audience })}
                   >
-                    <X className="h-4 w-4" />
-                  </button>
+                    <SelectItem id="all">All users</SelectItem>
+                    <SelectItem id="selected_users">Selected users</SelectItem>
+                  </Select>
+                </div>
+              </div>
+
+              {form.audience === 'selected_users' && (
+                <div className="space-y-2">
+                  <p className="text-body-2-semibold text-text-secondary">Select users</p>
+                  <div className="max-h-28 space-y-2 overflow-y-auto rounded-xl border border-border-button-default bg-background-tertiary-default p-3">
+                    {targets.map((c) => (
+                      <Checkbox
+                        key={c.id}
+                        isSelected={form.selectedIds.includes(c.id)}
+                        onChange={(checked) => setForm((f) => ({
+                          ...f,
+                          selectedIds: checked
+                            ? [...f.selectedIds, c.id]
+                            : f.selectedIds.filter((id) => id !== c.id),
+                        }))}
+                        className="text-body-2-regular"
+                      >
+                        {c.name}{c.phone ? ` · ${c.phone}` : ''}
+                      </Checkbox>
+                    ))}
+                  </div>
+                  <p className="text-body-2-regular text-text-tertiary">
+                    {targets.length
+                      ? 'Only users with an active FCM token are listed. Select one or more users.'
+                      : 'No users have registered an FCM token yet. Ask them to open the app or website once.'}
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-body-2-semibold text-text-secondary">Notification buttons</p>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    disabled={form.actionButtons.length >= 3}
+                    onClick={() => setForm((f) => ({
+                      ...f,
+                      actionButtons: [
+                        ...f.actionButtons,
+                        { id: `${Date.now()}`, text: '', action_type: 'deep_link', action_url: f.deepLink },
+                      ],
+                    }))}
+                    leadingIcon={RiAddLine}
+                  >
+                    Add
+                  </Button>
+                </div>
+                {form.actionButtons.map((button, index) => (
+                  <div key={button.id} className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_120px_1fr_auto]">
+                    <Input
+                      aria-label={`Button ${index + 1} label`}
+                      value={button.text}
+                      onChange={(value) => setForm((f) => ({
+                        ...f,
+                        actionButtons: f.actionButtons.map((b, i) =>
+                          i === index ? { ...b, text: value } : b),
+                      }))}
+                      placeholder="e.g. Book now"
+                    />
+                    <Select
+                      aria-label={`Button ${index + 1} action`}
+                      selectedKey={button.action_type}
+                      onSelectionChange={(key) => setForm((f) => ({
+                        ...f,
+                        actionButtons: f.actionButtons.map((b, i) =>
+                          i === index
+                            ? {
+                                ...b,
+                                action_type: key as ActionButton['action_type'],
+                                action_url: key === 'dismiss' ? 'dismiss' : b.action_url,
+                              }
+                            : b),
+                      }))}
+                    >
+                      <SelectItem id="deep_link">Deep link</SelectItem>
+                      <SelectItem id="url">URL</SelectItem>
+                      <SelectItem id="dismiss">Close</SelectItem>
+                    </Select>
+                    {button.action_type !== 'dismiss' && (
+                      <Input
+                        aria-label={`Button ${index + 1} destination`}
+                        value={button.action_url}
+                        onChange={(value) => setForm((f) => ({
+                          ...f,
+                          actionButtons: f.actionButtons.map((b, i) =>
+                            i === index ? { ...b, action_url: value } : b),
+                        }))}
+                        placeholder="/book or https://…"
+                      />
+                    )}
+                    <Button
+                      variant="danger"
+                      size="xs"
+                      leadingIcon={RiCloseLine}
+                      onClick={() => setForm((f) => ({
+                        ...f,
+                        actionButtons: f.actionButtons.filter((_, i) => i !== index),
+                      }))}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+                <p className="text-body-2-regular text-text-tertiary">
+                  Up to 3 buttons. “Close” dismisses the notification; Deep link / URL opens the destination.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <span className={labelClass}>Priority</span>
+                  <Select
+                    aria-label="Priority"
+                    className={fieldClass}
+                    selectedKey={form.priority}
+                    onSelectionChange={(key) => setForm({ ...form, priority: key as typeof form.priority })}
+                  >
+                    <SelectItem id="High">High</SelectItem>
+                    <SelectItem id="Normal">Normal</SelectItem>
+                  </Select>
+                </div>
+                <Checkbox
+                  isSelected={form.sound}
+                  onChange={(checked) => setForm({ ...form, sound: checked })}
+                  className="self-end"
+                >
+                  Sound
+                </Checkbox>
+                <Checkbox
+                  isSelected={form.vibration}
+                  onChange={(checked) => setForm({ ...form, vibration: checked })}
+                  className="self-end"
+                >
+                  Vibration
+                </Checkbox>
+              </div>
+
+              <div className="space-y-3 rounded-2xl border border-border-button-default bg-background-secondary-default p-4">
+                <Switch
+                  isSelected={form.liveClock}
+                  onChange={(checked) => setForm({ ...form, liveClock: checked })}
+                >
+                  Live clock
+                </Switch>
+                <p className="text-body-2-regular text-text-tertiary">
+                  (clock fields sent with the push; the app renders the ticking)
+                </p>
+                {form.liveClock && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <span className={labelClass}>Timezone</span>
+                      <Select
+                        aria-label="Timezone"
+                        selectedKey={form.clockTimezone}
+                        onSelectionChange={(key) => setForm({ ...form, clockTimezone: String(key) })}
+                      >
+                        <SelectItem id="Asia/Kolkata">Asia/Kolkata (IST)</SelectItem>
+                        <SelectItem id="UTC">UTC</SelectItem>
+                        <SelectItem id="Asia/Dubai">Asia/Dubai</SelectItem>
+                        <SelectItem id="America/New_York">America/New_York</SelectItem>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <span className={labelClass}>Format</span>
+                      <Select
+                        aria-label="Format"
+                        selectedKey={form.clockFormat}
+                        onSelectionChange={(key) => setForm({ ...form, clockFormat: key as typeof form.clockFormat })}
+                      >
+                        <SelectItem id="HH:mm:ss">HH:mm:ss</SelectItem>
+                        <SelectItem id="HH:mm">HH:mm</SelectItem>
+                      </Select>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-body-2-semibold text-text-secondary">Notification image</p>
+                <FileUpload
+                  allowedExtensions={['jpg', 'jpeg', 'png', 'webp']}
+                  onUploadComplete={handleUpload}
+                />
+                {(imagePreview || form.imageUrl) && (
+                  <div className="space-y-2">
+                    <img
+                      src={imagePreview || form.imageUrl!}
+                      alt="Notification image"
+                      className="max-h-36 w-full rounded-xl border border-border-button-default object-cover"
+                    />
+                    <Button
+                      variant="danger"
+                      size="xs"
+                      onClick={() => {
+                        setImagePreview(null)
+                        setForm((f) => ({ ...f, imageUrl: null }))
+                      }}
+                    >
+                      Remove image
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1 rounded-2xl border border-border-button-default bg-background-secondary-default p-4">
+                <p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">Live preview</p>
+                {(imagePreview || form.imageUrl) && (
+                  <img
+                    src={imagePreview || form.imageUrl!}
+                    alt="Notification preview"
+                    className="mt-2 max-h-32 w-full rounded-xl border border-border-button-default object-cover"
+                  />
+                )}
+                <p className="mt-2 text-body-medium text-text-primary">{form.title || 'Notification title'}</p>
+                {form.subtitle && (
+                  <p className="mt-0.5 text-body-2-semibold text-text-tertiary">{form.subtitle}</p>
+                )}
+                <p className="mt-1 text-body-2-regular text-text-secondary">
+                  {form.body || 'Your message will appear here.'}
+                  {form.liveClock && (
+                    <span className="font-bold">
+                      {' ⏰ '}
+                      {new Intl.DateTimeFormat('en-IN', {
+                        timeZone: form.clockTimezone,
+                        hour: '2-digit', minute: '2-digit',
+                        ...(form.clockFormat === 'HH:mm' ? {} : { second: '2-digit' }),
+                        hour12: false,
+                      }).format(new Date())}
+                    </span>
+                  )}
+                </p>
+                {form.actionButtons.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {form.actionButtons.map((b) => (
+                      <Chip key={b.id} color="gray" variant="caption">{b.text || 'Button'}</Chip>
+                    ))}
+                  </div>
+                )}
+                <p className="mt-2 text-body-2-semibold uppercase text-text-tertiary">
+                  {form.platform} · {form.priority} · {form.sound ? 'Sound on' : 'Silent'}
+                  {form.liveClock ? ` · Clock ${form.clockTimezone}` : ''}
+                </p>
+              </div>
+            </ModalBody>
+            <ModalFooter className="flex-wrap gap-2">
+              <Button
+                variant="primary"
+                disabled={saving}
+                onClick={() => handleSave(true)}
+                leadingIcon={RiSendPlaneLine}
+              >
+                {saving ? 'Working…' : 'Save & send'}
+              </Button>
+              <Button type="submit" variant="secondary" disabled={saving}>Save draft</Button>
+              <Button variant="ghost" onClick={() => setComposerOpen(false)}>Close</Button>
+            </ModalFooter>
+          </form>
+        </Modal>
+      )}
+
+      {trackingCampaign && (
+        <Modal
+          isOpen={!!trackingCampaign}
+          onOpenChange={(open) => { if (!open) setTrackingCampaign(null) }}
+          size="lg"
+        >
+          <ModalHeader
+            title="Tracking"
+            description={trackingCampaign.title}
+            showCloseButton={false}
+          />
+          <ModalBody className="space-y-4">
+            <div className="grid grid-cols-3 gap-3">
+              {[
+                ['Sent', trackingCampaign.successfully_sent ?? 0],
+                ['Failed', trackingCampaign.failed_send ?? 0],
+                ['Clicks', trackingCampaign.clicked ?? 0],
+              ].map(([label, value]) => (
+                <div key={String(label)} className="space-y-1 rounded-2xl border border-border-button-default bg-background-secondary-default p-3">
+                  <p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">{label}</p>
+                  <p className="text-title-2-semibold text-text-primary">{value}</p>
                 </div>
               ))}
             </div>
 
-            {/* 5. Target Audience */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                5. Target Audience Selection
-              </span>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-body-2-semibold text-text-secondary">Recent events</p>
+              <Button
+                variant="secondary"
+                size="xs"
+                leadingIcon={RiRefreshLine}
+                onClick={() => openTracking(trackingCampaign)}
+              >
+                Refresh
+              </Button>
+            </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {[
-                  { id: 'all', label: 'All Users', icon: Users },
-                  { id: 'segments', label: 'Segments', icon: Layers },
-                  { id: 'selected_users', label: 'Custom Users', icon: Tag },
-                  { id: 'topics', label: 'FCM Topic', icon: Radio },
-                ].map(item => (
-                  <button
-                    type="button"
-                    key={item.id}
-                    onClick={() => setTargetAudience(item.id as any)}
-                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                      targetAudience === item.id
-                        ? 'bg-[#8C471E] text-white border-[#8C471E] shadow-xs'
-                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
+            {trackingLoading ? (
+              <div className="flex items-center gap-2 text-body-2-regular text-text-secondary">
+                <Spinner size="sm" aria-label="Loading events" />
+                Loading events…
+              </div>
+            ) : trackingLogs.length === 0 ? (
+              <div className="rounded-2xl bg-background-secondary-default py-8 text-center text-body-2-regular text-text-secondary">
+                No delivery or click events recorded yet.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {trackingLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-button-default bg-background-secondary-default p-3"
                   >
-                    <item.icon className="h-4 w-4 mx-auto mb-1" />
-                    <span className="text-[11px] font-bold block">{item.label}</span>
-                  </button>
+                    <div className="min-w-0">
+                      <Chip
+                        color={log.event === 'sent' ? 'lime' : log.event === 'failed' ? 'rose' : 'orange'}
+                        variant="caption"
+                      >
+                        {log.event}
+                      </Chip>
+                      <p className="mt-1 truncate text-body-2-regular text-text-tertiary">
+                        {log.token_hint ?? log.platform}
+                        {log.detail ? ` · ${log.detail}` : ''}
+                      </p>
+                    </div>
+                    <p className="text-body-2-semibold text-text-tertiary">
+                      {new Date(log.created_at).toLocaleString()}
+                    </p>
+                  </div>
                 ))}
               </div>
-
-              {/* Specific Users Picker */}
-              {targetAudience === 'selected_users' && (
-                <div className="mt-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
-                  <div className="flex justify-between items-center text-xs font-bold text-slate-700 dark:text-slate-300">
-                    <span>Selected: {targetUserIds.length} users</span>
-                    <button
-                      type="button"
-                      onClick={() => setTargetUserIds(customers.map(c => c.id))}
-                      className="text-[#8C471E] hover:underline"
-                    >
-                      Select All ({customers.length})
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Filter customer by name or phone..."
-                    value={customerSearchTerm}
-                    onChange={(e) => setCustomerSearchTerm(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
-                  />
-                  <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                    {filteredCustomers.map(c => (
-                      <label key={c.id} className="flex items-center gap-2 py-1.5 px-1 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer text-xs">
-                        <input
-                          type="checkbox"
-                          checked={targetUserIds.includes(c.id)}
-                          onChange={() => toggleCustomerSelection(c.id)}
-                          className="rounded text-[#8C471E]"
-                        />
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">{c.name}</span>
-                        <span className="text-slate-400 text-[10px]">({c.phone || c.email || 'No phone'})</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Segments Picker */}
-              {targetAudience === 'segments' && (
-                <select
-                  value={targetSegment}
-                  onChange={(e) => setTargetSegment(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
-                >
-                  <option value="active_users">Active Customers (At least 1 booking)</option>
-                  <option value="inactive_users">Inactive Customers (Registered but 0 bookings)</option>
-                  <option value="high_spenders">VIP Members / High Spenders (₹1,500+)</option>
-                  <option value="subscription_users">Active Car Wash Plan Subscribers</option>
-                </select>
-              )}
-
-              {/* FCM Topic */}
-              {targetAudience === 'topics' && (
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    FCM Topic Name
-                  </label>
-                  <input
-                    type="text"
-                    value={targetTopic}
-                    onChange={(e) => setTargetTopic(e.target.value)}
-                    placeholder="e.g. all_users, monsoon_offers, car_care_tips"
-                    className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* 6. Timing & Offer Expiry */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                6. Schedule & Offer Expiry
-              </span>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Dispatch Time
-                  </label>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDeliveryMode('now')}
-                      className={`flex-1 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
-                        deliveryMode === 'now'
-                          ? 'bg-[#8C471E] text-white border-[#8C471E]'
-                          : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200'
-                      }`}
-                    >
-                      Immediate
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeliveryMode('schedule')}
-                      className={`flex-1 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
-                        deliveryMode === 'schedule'
-                          ? 'bg-[#8C471E] text-white border-[#8C471E]'
-                          : 'bg-white dark:bg-slate-900 text-slate-600 border-slate-200'
-                      }`}
-                    >
-                      Schedule
-                    </button>
-                  </div>
-                  {deliveryMode === 'schedule' && (
-                    <input
-                      type="datetime-local"
-                      value={scheduledTime}
-                      onChange={(e) => setScheduledTime(e.target.value)}
-                      className="mt-2 w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs"
-                    />
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Offer Expiry Timer (Optional)
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={timerExpiry}
-                    onChange={(e) => setTimerExpiry(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs"
-                  />
-                  <p className="text-[10px] text-slate-400 mt-1">Shows countdown in push notification</p>
-                </div>
-              </div>
-
-              {/* Sound and Vibration */}
-              <div className="flex items-center gap-6 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={sound}
-                    onChange={(e) => setSound(e.target.checked)}
-                    className="rounded text-[#8C471E]"
-                  />
-                  <Volume2 className="h-4 w-4 text-[#8C471E]" />
-                  <span>Play Notification Sound</span>
-                </label>
-
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={vibration}
-                    onChange={(e) => setVibration(e.target.checked)}
-                    className="rounded text-[#8C471E]"
-                  />
-                  <Vibrate className="h-4 w-4 text-[#8C471E]" />
-                  <span>Vibrate Device</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Modal Action Buttons */}
-            <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setIsComposerOpen(false)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submitting || uploadingFile}
-                className="px-6 py-2 text-xs font-bold text-white bg-[#8C471E] hover:bg-[#6F3717] rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                {submitting ? <Spinner size="small" /> : <Check className="h-4 w-4" />}
-                <span>{editingCampaignId ? 'Update Campaign' : 'Save Campaign'}</span>
-              </button>
-            </div>
-          </form>
-
-          {/* Right Column: Live Android Notification Shade Preview (5 cols) */}
-          <div className="lg:col-span-5 sticky top-2 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                <Smartphone className="h-4 w-4 text-[#8C471E]" />
-                <span>Live Android Preview</span>
-              </span>
-
-              {/* Mode & Theme Toggles */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPreviewTheme(t => t === 'dark' ? 'light' : 'dark')}
-                  className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                >
-                  {previewTheme === 'dark' ? '🌙 Dark' : '☀️ Light'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode(m => m === 'expanded' ? 'collapsed' : 'expanded')}
-                  className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                >
-                  {previewMode === 'expanded' ? 'Collapse' : 'Expand'}
-                </button>
-              </div>
-            </div>
-
-            {/* Android Device Shell */}
-            <div className={`p-4 rounded-3xl border shadow-xl transition-all ${
-              previewTheme === 'dark'
-                ? 'bg-[#121212] border-slate-800 text-white'
-                : 'bg-[#F2F2F2] border-slate-300 text-slate-900'
-            }`}>
-              {/* Android Status Bar */}
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 pb-3 border-b border-white/5">
-                <span>9:41</span>
-                <div className="flex items-center gap-1.5 text-[10px]">
-                  <span>5G</span>
-                  <span>📶</span>
-                  <span>🔋 92%</span>
-                </div>
-              </div>
-
-              {/* Android Notification Shade Card */}
-              <div className={`mt-3 rounded-2xl p-3.5 shadow-md transition-all ${
-                previewTheme === 'dark'
-                  ? 'bg-[#2A2A2A] text-white border border-white/10'
-                  : 'bg-white text-slate-900 border border-slate-200'
-              }`}>
-                {/* Header: App Icon, Name, Timestamp */}
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <div className="w-5 h-5 rounded-full bg-[#8C471E] flex items-center justify-center text-white text-[10px] font-black">
-                      RW
-                    </div>
-                    <span className="text-[11px] font-black tracking-wide">RWASH</span>
-                    <span className="text-[9px] text-slate-400">• Just now</span>
-                  </div>
-                  <span className="text-[10px] text-slate-400 cursor-pointer">
-                    {previewMode === 'expanded' ? '▲' : '▼'}
-                  </span>
-                </div>
-
-                {/* Notification Content */}
-                <div className="space-y-1.5">
-                  <h4 className="text-xs font-black tracking-tight leading-snug">
-                    {title || 'Monsoon Special Car Wash Alert'}
-                  </h4>
-
-                  <p className={`text-[11px] leading-relaxed text-slate-300 dark:text-slate-300 ${
-                    previewMode === 'collapsed' ? 'line-clamp-1' : ''
-                  }`}>
-                    {body || 'Keep your car clean & protected. Tap to view special offers and book an express wash!'}
-                  </p>
-                </div>
-
-                {/* Expanded View Elements: Banner Image + Timer + Action Buttons */}
-                {previewMode === 'expanded' && (
-                  <div className="mt-2.5 space-y-2.5">
-                    {/* Large Banner Image */}
-                    {imageUrl && (
-                      <div className="w-full h-36 rounded-xl overflow-hidden bg-slate-900 border border-white/10">
-                        <img src={imageUrl} alt="Notification Banner" className="w-full h-full object-cover" />
-                      </div>
-                    )}
-
-                    {/* Expiry Badge */}
-                    {timerExpiry && (
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-bold border border-amber-500/30">
-                        <Clock className="h-3 w-3" />
-                        <span>Offer expires: {new Date(timerExpiry).toLocaleDateString()}</span>
-                      </div>
-                    )}
-
-                    {/* Action Buttons as Android Action Pills */}
-                    {actionButtons.length > 0 && (
-                      <div className="flex items-center gap-2 pt-2 border-t border-white/10">
-                        {actionButtons.map((btn, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            className="px-3 py-1.5 text-[10px] font-black rounded-lg bg-[#8C471E] text-white hover:bg-[#6F3717] transition-all uppercase tracking-wider shadow-xs"
-                          >
-                            {btn.text}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </Modal>
-
-      {/* ===================================================================== */}
-      {/* 6. INDEPENDENT LIVE PREVIEW MODAL */}
-      {/* ===================================================================== */}
-      <Modal
-        isOpen={isPreviewModalOpen}
-        onClose={() => setIsPreviewModalOpen(false)}
-        title="Android Notification Live Preview"
-        size="md"
-      >
-        {previewCampaign && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-500">
-              <span>{previewCampaign.name}</span>
-              <button
-                onClick={() => setPreviewTheme(t => t === 'dark' ? 'light' : 'dark')}
-                className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px]"
-              >
-                Toggle {previewTheme === 'dark' ? '☀️ Light' : '🌙 Dark'}
-              </button>
-            </div>
-
-            <div className={`p-4 rounded-3xl border shadow-xl ${
-              previewTheme === 'dark' ? 'bg-[#121212] border-slate-800 text-white' : 'bg-[#F2F2F2] border-slate-300 text-slate-900'
-            }`}>
-              <div className="flex justify-between text-[11px] text-slate-400 pb-2">
-                <span>9:41 AM</span>
-                <span>📶 🔋 98%</span>
-              </div>
-
-              <div className={`p-3.5 rounded-2xl shadow-md ${
-                previewTheme === 'dark' ? 'bg-[#2A2A2A] text-white' : 'bg-white text-slate-900'
-              }`}>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-5 h-5 rounded-full bg-[#8C471E] flex items-center justify-center text-white text-[10px] font-black">
-                    RW
-                  </div>
-                  <span className="text-[11px] font-black">RWASH</span>
-                  <span className="text-[9px] text-slate-400">• Just now</span>
-                </div>
-
-                <h4 className="text-xs font-black mb-1">{previewCampaign.title}</h4>
-                <p className="text-[11px] text-slate-300 leading-relaxed mb-2">{previewCampaign.body}</p>
-
-                {previewCampaign.image_url && (
-                  <div className="w-full h-40 rounded-xl overflow-hidden mb-2">
-                    <img src={previewCampaign.image_url} alt="Banner" className="w-full h-full object-cover" />
-                  </div>
-                )}
-
-                {previewCampaign.action_buttons && previewCampaign.action_buttons.length > 0 && (
-                  <div className="flex gap-2 pt-2 border-t border-white/10">
-                    {previewCampaign.action_buttons.map((btn, idx) => (
-                      <span key={idx} className="px-3 py-1 bg-[#8C471E] text-white text-[10px] font-bold rounded-lg uppercase">
-                        {btn.text}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* 7. Delete Confirmation Dialog */}
-      <ConfirmDialog
-        isOpen={isConfirmDeleteOpen}
-        title="Delete Notification Campaign?"
-        message={`Are you sure you want to delete "${campaignToDelete?.name}"? This action cannot be undone.`}
-        onConfirm={handleDeleteConfirm}
-        onCancel={() => { setIsConfirmDeleteOpen(false); setCampaignToDelete(null); }}
-        isLoading={submitting}
-      />
-
-      {/* 8. Send Immediately Confirmation Dialog */}
-      <ConfirmDialog
-        isOpen={isConfirmSendOpen}
-        title="Dispatch Notification Campaign Now?"
-        message={`Broadcast "${campaignToSend?.name}" immediately to targeted users? This will trigger FCM push notifications to active devices.`}
-        confirmText="Send Now"
-        onConfirm={handleSendConfirm}
-        onCancel={() => { setIsConfirmSendOpen(false); setCampaignToSend(null); }}
-        isLoading={Boolean(sendingId)}
-      />
+            )}
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="secondary" onClick={() => setTrackingCampaign(null)}>Close</Button>
+          </ModalFooter>
+        </Modal>
+      )}
     </div>
   )
 }
-export default Campaigns

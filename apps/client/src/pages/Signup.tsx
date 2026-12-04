@@ -5,6 +5,7 @@ import { Navigate, Link } from 'react-router-dom'
 export default function Signup() {
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
@@ -19,7 +20,7 @@ export default function Signup() {
     setSuccess(false)
     setLoading(true)
     try {
-      const { error } = await signUp(email, password, fullName)
+      const { error } = await signUp(email, password, fullName, phone)
       if (error) {
         setError(error.message)
       } else {
@@ -72,6 +73,16 @@ export default function Signup() {
               className="mt-1 block w-full border border-gray-300 rounded-md p-2"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Phone (optional)</label>
+            <input
+              type="tel"
+              className="mt-1 block w-full border border-gray-300 rounded-md p-2"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="9876543210"
             />
           </div>
           <div>

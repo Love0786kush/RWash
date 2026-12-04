@@ -1,8 +1,11 @@
 import { supabase } from '../lib/supabase'
 import type { Booking } from '../types'
+import { currentCustomerId } from './ownership'
 
 export const bookingService = {
-  async getMyBookings(customerId: string): Promise<Booking[]> {
+  async getMyBookings(_customerId?: string): Promise<Booking[]> {
+    const customerId = await currentCustomerId()
+    if (!customerId) return []
     const { data, error } = await supabase
       .from('bookings')
       .select('*, services(*)')
@@ -14,9 +17,12 @@ export const bookingService = {
   },
 
   async createBooking(booking: Partial<Booking>): Promise<Booking> {
+    const customerId = await currentCustomerId()
+    if (!customerId) throw new Error('Customer profile not found')
+
     const { data, error } = await supabase
       .from('bookings')
-      .insert(booking as any)
+      .insert({ ...booking, customer_id: customerId } as any)
       .select('*, services(*)')
       .single()
 
@@ -25,6 +31,9 @@ export const bookingService = {
   },
 
   async cancelBooking(id: string, reason?: string): Promise<void> {
+    const customerId = await currentCustomerId()
+    if (!customerId) throw new Error('Customer profile not found')
+
     const { error } = await supabase
       .from('bookings')
       .update({
@@ -33,8 +42,8 @@ export const bookingService = {
         cancel_reason: reason || 'Cancelled by customer',
       })
       .eq('id', id)
+      .eq('customer_id', customerId)
 
     if (error) throw error
   },
 }
-

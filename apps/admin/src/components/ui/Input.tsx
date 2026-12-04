@@ -1,34 +1,43 @@
-import React from 'react'
+import type {
+  ChangeEvent,
+  ComponentProps,
+  FC,
+  InputHTMLAttributes,
+} from "react";
+import { Input as BoardInput } from "@/components/base/input/input";
+import { cx } from "@/utils/cx";
 
-interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  label?: string
-  error?: string
+interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+  label?: string;
+  error?: string;
 }
 
-export const Input: React.FC<InputProps> = ({
+export const Input: FC<InputProps> = ({
   label,
   error,
-  className = '',
+  className,
+  required,
+  disabled,
+  readOnly,
+  onChange,
   ...props
-}) => {
-  return (
-    <div className="mb-3">
-      {label && (
-        <label className="block text-label-sm font-medium text-gray-700 mb-1">
-          {label}
-        </label>
-      )}
-      <input
-        className={`w-full border rounded-lg px-3 py-2 text-body-md ${
-          error
-            ? 'border-danger focus:ring-danger focus:border-danger'
-            : 'border-gray-200 focus:ring-brand focus:border-brand'
-        } ${className}`}
-        {...props}
-      />
-      {error && (
-        <p className="mt-1 text-label-sm text-danger">{error}</p>
-      )}
-    </div>
-  )
-}
+}) => (
+  <BoardInput
+    // Native input attributes are forwarded to the BoardUI field; the
+    // incompatible handlers/value types are normalised below.
+    {...(props as unknown as ComponentProps<typeof BoardInput>)}
+    label={label}
+    isRequired={required}
+    isDisabled={disabled}
+    isReadOnly={readOnly}
+    isInvalid={Boolean(error)}
+    errorMessage={error}
+    onChange={
+      onChange
+        ? (value) =>
+            onChange({ target: { value } } as ChangeEvent<HTMLInputElement>)
+        : undefined
+    }
+    className={cx("mb-3", className)}
+  />
+);

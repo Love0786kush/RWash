@@ -26,7 +26,10 @@ export function useNotifications() {
       if (!messaging) return
       unsub = onMessage(messaging, (payload) => {
         const { title, body } = payload.notification ?? {}
-        if (title) showInAppToast(title, body ?? '')
+        if (title) {
+          showBrowserNotification(title, body ?? '', payload.data as Record<string, string> | undefined)
+          showInAppToast(title, body ?? '')
+        }
       })
     })
 
@@ -46,6 +49,29 @@ export function useNotifications() {
       return true
     }
     return false
+  }
+
+  async function showBrowserNotification(title: string, body: string, data?: Record<string, string>) {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+    const url = data?.deepLink || '/bookings'
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration()
+      if (registration) {
+        await registration.showNotification(title, {
+          body,
+          icon: '/favicon.svg',
+          badge: '/favicon.svg',
+          tag: data?.bookingId || 'rwash-update',
+          data: { deepLink: url },
+        })
+      } else {
+        const notification = new Notification(title, { body, icon: '/favicon.svg', tag: data?.bookingId || 'rwash-update' })
+        notification.onclick = () => {
+          window.focus()
+          window.location.href = url
+        }
+      }
+    } catch { /* notifications are best-effort */ }
   }
 
   async function setupFcm() {

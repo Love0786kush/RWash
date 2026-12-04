@@ -1,9 +1,30 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Search, User, Phone, Mail, Calendar, Eye, ShieldAlert, History, ChevronLeft, ChevronRight } from 'lucide-react'
+import {
+  RiCalendarLine,
+  RiMailLine,
+  RiSearchLine,
+  RiErrorWarningLine,
+  RiUserLine,
+} from '@remixicon/react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
-import { Spinner, SkeletonLoader } from '../components/Spinner'
 import { Modal } from '../components/Modal'
+import { Avatar } from '@/components/base/avatar/avatar'
+import { Chip, type ChipColor } from '@/components/base/badges/chip'
+import { IconButton } from '@/components/base/buttons/icon-button'
+import { SearchField } from '@/components/base/search-field/search-field'
+import { Pagination } from '@/components/base/pagination/pagination'
+import { Skeleton } from '@/components/base/skeleton/skeleton'
+import { Spinner } from '@/components/base/spinner/spinner'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from '@/components/base/table/table'
+import { cx } from '@/utils/cx'
 
 interface Customer {
   id: string;
@@ -11,6 +32,7 @@ interface Customer {
   email: string | null;
   phone: string | null;
   status?: 'Active' | 'Inactive' | 'Suspended';
+  first_login_source?: 'app' | 'website';
   created_at: string;
 }
 
@@ -24,6 +46,14 @@ interface BookingHistoryItem {
     name: string;
     price: number;
   } | null;
+}
+
+const HISTORY_CHIP_COLORS: Record<string, ChipColor> = {
+  Pending: 'yellow',
+  Confirmed: 'purple',
+  Assigned: 'blue',
+  Completed: 'lime',
+  Cancelled: 'rose',
 }
 
 export const Customers: React.FC = () => {
@@ -69,15 +99,28 @@ export const Customers: React.FC = () => {
       const from = (currentPage - 1) * ITEMS_PER_PAGE
       const to = from + ITEMS_PER_PAGE - 1
 
-      const { data, count, error } = await supabase
+      const ordered = supabase
         .from('customers')
         .select('*', { count: 'exact' })
         .order('name', { ascending: true })
-        .range(from, to)
+      const term = searchTerm.trim().toLowerCase()
 
-      if (error) throw error
-      setCustomers((data as Customer[]) || [])
-      setTotalCount(count || 0)
+      if (term) {
+        const { data, error } = await ordered
+        if (error) throw error
+        const matches = ((data as Customer[]) || []).filter((c) =>
+          (c.name?.toLowerCase() || '').includes(term) ||
+          (c.email?.toLowerCase() || '').includes(term) ||
+          (c.phone || '').includes(term)
+        )
+        setCustomers(matches.slice(from, to + 1))
+        setTotalCount(matches.length)
+      } else {
+        const { data, count, error } = await ordered.range(from, to)
+        if (error) throw error
+        setCustomers((data as Customer[]) || [])
+        setTotalCount(count || 0)
+      }
     } catch (err: any) {
       if (!silent) showToast('Failed to load customers: ' + err.message, 'error')
     } finally {
@@ -98,7 +141,11 @@ export const Customers: React.FC = () => {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [currentPage])
+  }, [currentPage, searchTerm])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchTerm])
 
   const handleInspectCustomer = async (customer: Customer) => {
     setSelectedCustomer(customer)
@@ -112,7 +159,7 @@ export const Customers: React.FC = () => {
           booking_date,
           booking_time,
           status,
-          services!left (
+          services!bookings_service_id_fk (
             name,
             price
           )
@@ -134,7 +181,7 @@ export const Customers: React.FC = () => {
               booking_date,
               booking_time,
               status,
-              services!left (
+              services!bookings_service_id_fk (
                 name,
                 price
               )
@@ -171,144 +218,123 @@ export const Customers: React.FC = () => {
   const totalPages = Math.ceil(totalCount / ITEMS_PER_PAGE)
 
   return (
-    <div className="space-y-6 font-sans">
-      <div>
-        <h1 className="text-2xl font-black text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight">Customer Database</h1>
-        <p className="text-[#542E16] dark:text-[#E8C8AE] text-sm mt-0.5 font-semibold">Manage customer records and inspect scheduling history.</p>
+    <div className="flex w-full flex-col gap-6">
+      <div className="flex flex-col gap-0.5">
+        <h1 className="text-title-1-semibold text-text-primary">Customer Database</h1>
+        <p className="text-body-regular text-text-secondary">Manage customer records and inspect scheduling history.</p>
       </div>
 
-      <div className="bg-white dark:bg-[#210E04] p-4 rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] shadow-xs flex flex-col md:flex-row gap-4 transition-colors">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#8C471E] dark:text-[#E69D62]" />
-          <input
-            type="text"
-            placeholder="Search by customer name, email, or telephone..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-[#FFF8F0] dark:bg-[#120702] border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-[#3D1E0B] dark:text-[#FFF5EB] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8C471E] font-medium transition-all"
-          />
-        </div>
+      <div className="rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs">
+        <SearchField
+          aria-label="Search customers"
+          placeholder="Search by customer name, email, or telephone..."
+          value={searchTerm}
+          onChange={setSearchTerm}
+          shape="rounded"
+          className="w-full"
+        />
       </div>
 
       {loading ? (
-        <div className="bg-white dark:bg-[#210E04] p-8 rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] shadow-xs">
-          <SkeletonLoader rows={5} />
+        <div className="rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs">
+          <div className="flex flex-col gap-3">
+            {Array.from({ length: 5 }).map((_, idx) => (
+              <div key={idx} className="flex items-center justify-between gap-4 border-b border-separator-border py-3">
+                <Skeleton shape="text" className="h-4 w-1/4" />
+                <Skeleton shape="text" className="h-4 w-1/5" />
+                <Skeleton shape="text" className="h-4 w-1/6" />
+                <Skeleton shape="text" className="h-4 w-1/6" />
+                <Skeleton shape="text" className="h-4 w-1/12" />
+              </div>
+            ))}
+          </div>
         </div>
       ) : filteredCustomers.length === 0 ? (
-        <div className="bg-white dark:bg-[#210E04] rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] py-16 text-center shadow-xs">
-          <div className="w-16 h-16 bg-[#FFF8F0] dark:bg-[#120702] rounded-2xl flex items-center justify-center text-[#8C471E] dark:text-[#E69D62] mx-auto mb-4 border border-[#E6CBB2] dark:border-[#52270D]">
-            <User className="h-7 w-7" />
+        <div className="rounded-3xl border border-border-button-default bg-background-primary-default py-16 text-center shadow-xs">
+          <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-3xl border border-border-button-default bg-background-secondary-default text-foreground-icon-primary">
+            <RiUserLine className="size-7" aria-hidden />
           </div>
-          <h3 className="text-lg font-bold text-[#3D1E0B] dark:text-[#FFF5EB]">No Customers</h3>
-          <p className="text-[#542E16] dark:text-[#E8C8AE] text-sm mt-1 max-w-xs mx-auto">Customer list is currently empty.</p>
+          <h3 className="text-title-3-semibold text-text-primary">No Customers</h3>
+          <p className="mx-auto mt-1 max-w-xs text-body-regular text-text-secondary">Customer list is currently empty.</p>
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="bg-white dark:bg-[#210E04] rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] shadow-xs overflow-hidden transition-colors">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-[#FDF0E6] dark:bg-[#2A1307] border-b border-[#E6CBB2] dark:border-[#52270D] text-[#8C471E] dark:text-[#E69D62] text-xs font-black uppercase tracking-wider">
-                    <th className="px-6 py-4">Customer Name</th>
-                    <th className="px-6 py-4">Email</th>
-                    <th className="px-6 py-4">Phone Number</th>
-                    <th className="px-6 py-4">Joined Date</th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E6CBB2]/40 dark:divide-[#52270D]/40 text-xs text-[#3D1E0B] dark:text-[#FFF5EB]">
-                  {filteredCustomers.map((customer) => (
-                    <tr key={customer.id} className="hover:bg-[#FFF8F0]/80 dark:hover:bg-[#2A1307]/60 transition-colors">
-                      <td className="px-6 py-4 font-black text-[#3D1E0B] dark:text-[#FFF5EB] flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-[#8C471E] text-white flex items-center justify-center text-[10px] font-black shrink-0">
-                          {customer.name.substring(0, 2).toUpperCase()}
-                        </div>
-                        <span>{customer.name}</span>
-                      </td>
-                      <td className="px-6 py-4 font-medium text-[#542E16] dark:text-[#E8C8AE]">
-                        {customer.email || 'No email'}
-                      </td>
-                      <td className="px-6 py-4 font-semibold text-[#542E16] dark:text-[#E8C8AE]">
-                        {customer.phone || 'No phone'}
-                      </td>
-                      <td className="px-6 py-4 text-[#7A3B14] dark:text-[#E8C8AE] font-semibold">
-                        {new Date(customer.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                          customer.status === 'Suspended'
-                            ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
-                            : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                        }`}>
-                          {customer.status || 'Active'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => handleInspectCustomer(customer)}
-                            className="p-1.5 text-[#8C471E] dark:text-[#E69D62] hover:bg-[#FFF8F0] dark:hover:bg-[#120702] rounded-lg border border-[#E6CBB2] dark:border-[#52270D] transition-colors cursor-pointer"
-                            title="View Customer Profile & History"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => toggleCustomerSuspension(customer)}
-                            disabled={suspendingId === customer.id}
-                            className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
-                              customer.status === 'Suspended'
-                                ? 'text-emerald-600 dark:text-emerald-400 hover:bg-[#FFF8F0] dark:hover:bg-[#120702] border-[#E6CBB2] dark:border-[#52270D]'
-                                : 'text-rose-600 dark:text-rose-400 hover:bg-[#FFF8F0] dark:hover:bg-[#120702] border-[#E6CBB2] dark:border-[#52270D]'
-                            }`}
-                            title={customer.status === 'Suspended' ? 'Unsuspend Customer Account' : 'Suspend Customer Account'}
-                          >
-                            <ShieldAlert className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        <div className="flex flex-col gap-4">
+          <div className="overflow-hidden rounded-3xl border border-border-table bg-background-primary-default shadow-xs">
+            <Table aria-label="Customers" size="sm" selectionMode="none" className="min-w-[720px]">
+              <TableHeader>
+                <TableColumn id="name" isRowHeader>Customer Name</TableColumn>
+                <TableColumn id="email">Email</TableColumn>
+                <TableColumn id="phone">Phone Number</TableColumn>
+                <TableColumn id="source">First Login</TableColumn>
+                <TableColumn id="joined">Joined Date</TableColumn>
+                <TableColumn id="status">Status</TableColumn>
+                <TableColumn id="actions" className="text-end">Actions</TableColumn>
+              </TableHeader>
+              <TableBody>
+                {filteredCustomers.map((customer) => (
+                  <TableRow key={customer.id} id={customer.id} className="hover:bg-background-secondary-hover">
+                    <TableCell>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar size="sm" color="neutral" initials={customer.name.substring(0, 2).toUpperCase()} />
+                        <span className="text-body-medium text-text-primary">{customer.name}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-body-medium text-text-secondary">
+                      {customer.email || 'No email'}
+                    </TableCell>
+                    <TableCell className="text-body-medium text-text-secondary">
+                      {customer.phone || 'No phone'}
+                    </TableCell>
+                    <TableCell>
+                      <Chip variant="caption" color={customer.first_login_source === 'app' ? 'lime' : 'neutral'}>
+                        {customer.first_login_source === 'app' ? 'App' : 'Website'}
+                      </Chip>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-body-medium text-text-tertiary">
+                      {new Date(customer.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </TableCell>
+                    <TableCell>
+                      <Chip variant="caption" color={customer.status === 'Suspended' ? 'rose' : 'lime'}>
+                        {customer.status || 'Active'}
+                      </Chip>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <IconButton
+                          icon={RiSearchLine}
+                          size="small"
+                          aria-label="View customer profile and history"
+                          title="View Customer Profile & History"
+                          onClick={() => handleInspectCustomer(customer)}
+                        />
+                        <IconButton
+                          icon={RiErrorWarningLine}
+                          size="small"
+                          aria-label={customer.status === 'Suspended' ? 'Unsuspend customer account' : 'Suspend customer account'}
+                          title={customer.status === 'Suspended' ? 'Unsuspend Customer Account' : 'Suspend Customer Account'}
+                          disabled={suspendingId === customer.id}
+                          onClick={() => toggleCustomerSuspension(customer)}
+                        />
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
 
           {/* Pagination Controls */}
           {totalPages > 1 && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-2 pt-2">
-              <span className="text-xs text-[#542E16] dark:text-[#E8C8AE] font-semibold">
+            <div className="flex flex-col items-center justify-between gap-4 px-2 pt-2 sm:flex-row">
+              <span className="text-body-2-medium text-text-secondary">
                 Showing {customers.length} of {totalCount} customers
               </span>
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                  disabled={currentPage === 1}
-                  className="p-2 border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-[#3D1E0B] dark:text-[#FFF5EB] hover:bg-[#FFF8F0] dark:hover:bg-[#120702] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                {Array.from({ length: totalPages }).map((_, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => setCurrentPage(idx + 1)}
-                    className={`h-8.5 w-8.5 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                      currentPage === idx + 1
-                        ? 'bg-[#8C471E] dark:bg-[#A65D2E] border-[#8C471E] dark:border-[#A65D2E] text-white shadow-xs'
-                        : 'border-[#E6CBB2] dark:border-[#52270D] text-[#542E16] dark:text-[#E8C8AE] hover:bg-[#FFF8F0] dark:hover:bg-[#120702]'
-                    }`}
-                  >
-                    {idx + 1}
-                  </button>
-                ))}
-                <button
-                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                  disabled={currentPage === totalPages}
-                  className="p-2 border border-[#E6CBB2] dark:border-[#52270D] rounded-xl text-[#3D1E0B] dark:text-[#FFF5EB] hover:bg-[#FFF8F0] dark:hover:bg-[#120702] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+              <Pagination
+                page={currentPage}
+                totalPages={totalPages}
+                onChange={setCurrentPage}
+                aria-label="Customers pages"
+              />
             </div>
           )}
         </div>
@@ -325,91 +351,71 @@ export const Customers: React.FC = () => {
         size="lg"
       >
         {selectedCustomer && (
-          <div className="space-y-6 font-sans">
-            <div className="bg-gradient-to-r from-[#8C471E] to-[#6D3412] rounded-2xl p-5 text-white shadow-md">
-              <div className="flex items-center gap-4">
-                <div className="w-13 h-13 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-lg font-black border border-white/20">
-                  {selectedCustomer.name.substring(0, 2).toUpperCase()}
-                </div>
-                <div>
-                  <h3 className="text-lg font-black">{selectedCustomer.name}</h3>
-                  <p className="text-xs text-amber-200 mt-0.5 font-bold">
+          <div className="flex flex-col gap-5">
+            <div className="rounded-3xl border border-border-button-default bg-background-secondary-default p-5">
+              <div className="flex items-start gap-4">
+                <Avatar size="lg" color="neutral" initials={selectedCustomer.name.substring(0, 2).toUpperCase()} />
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-title-3-semibold leading-tight text-text-primary">{selectedCustomer.name}</h3>
+                  <p className="mt-0.5 text-body-2-medium text-text-tertiary">
                     Registered {new Date(selectedCustomer.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
                   </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-5 pt-4 border-t border-white/15 text-xs font-semibold">
-                <div className="flex items-center gap-2 text-amber-100">
-                  <Mail className="h-4 w-4 text-amber-300" />
-                  <span>{selectedCustomer.email || 'No email registered'}</span>
-                </div>
-                <div className="flex items-center gap-2 text-amber-100">
-                  <Phone className="h-4 w-4 text-amber-300" />
-                  <span>{selectedCustomer.phone || 'No phone registered'}</span>
+                  <div className="mt-3 grid grid-cols-1 gap-2 text-body-2-medium text-text-secondary sm:grid-cols-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <RiMailLine className="size-3.5 shrink-0 text-foreground-icon-secondary" aria-hidden />
+                      <span className="truncate">{selectedCustomer.email || 'No email registered'}</span>
+                    </div>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate" dir="auto">{selectedCustomer.phone || 'No phone registered'}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
             <div>
-              <h4 className="text-xs font-black text-[#3D1E0B] dark:text-[#FFF5EB] mb-4 flex items-center gap-2 uppercase tracking-widest">
-                <History className="h-4 w-4 text-[#8C471E] dark:text-[#E69D62]" />
+              <h4 className="mb-3 flex items-center gap-2 text-caption-1-semibold uppercase tracking-wider text-text-primary">
+                <RiCalendarLine className="size-3.5 text-foreground-icon-secondary" aria-hidden />
                 <span>Wash Appointment History</span>
               </h4>
 
               {historyLoading ? (
-                <div className="py-10 flex justify-center">
-                  <Spinner size="medium" />
-                </div>
+                <div className="flex justify-center py-10"><Spinner size="md" /></div>
               ) : customerHistory.length === 0 ? (
-                <div className="py-8 bg-[#FFF8F0] dark:bg-[#120702] border border-dashed border-[#E6CBB2] dark:border-[#52270D] text-center rounded-xl">
-                  <ShieldAlert className="h-6 w-6 text-[#8C471E] dark:text-[#E69D62] mx-auto mb-2" />
-                  <p className="text-[#542E16] dark:text-[#E8C8AE] text-xs font-semibold">No bookings registered for this customer.</p>
+                <div className="rounded-2xl border border-dashed border-border-button-default bg-background-secondary-default py-10 text-center">
+                  <RiErrorWarningLine className="mx-auto mb-2 size-6 text-foreground-icon-secondary" aria-hidden />
+                  <p className="text-body-2-medium text-text-secondary">No bookings registered for this customer.</p>
                 </div>
               ) : (
-                <div className="border border-[#E6CBB2] dark:border-[#52270D] rounded-xl overflow-hidden bg-white dark:bg-[#210E04] shadow-xs">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <thead>
-                        <tr className="bg-[#FDF0E6] dark:bg-[#2A1307] border-b border-[#E6CBB2] dark:border-[#52270D] text-[#8C471E] dark:text-[#E69D62] font-black uppercase">
-                          <th className="px-4 py-3">Service Name</th>
-                          <th className="px-4 py-3">Vehicle</th>
-                          <th className="px-4 py-3">Scheduled Date</th>
-                          <th className="px-4 py-3">Price</th>
-                          <th className="px-4 py-3">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#E6CBB2]/40 dark:divide-[#52270D]/40 text-[#3D1E0B] dark:text-[#FFF5EB] font-semibold">
-                        {customerHistory.map((history) => {
-                          const servName = history.services?.name || 'Custom Wash'
-                          const price = history.services?.price ? `₹${parseFloat(history.services.price.toString()).toFixed(2)}` : '-'
-                          
-                          const badges = {
-                            Pending: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-                            Confirmed: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
-                            Completed: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-                            Cancelled: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
-                          }
-
-                          return (
-                            <tr key={history.id} className="hover:bg-[#FFF8F0] dark:hover:bg-[#2A1307]/60">
-                              <td className="px-4 py-3 font-bold text-[#3D1E0B] dark:text-[#FFF5EB]">{servName}</td>
-                              <td className="px-4 py-3">{history.vehicle_type}</td>
-                              <td className="px-4 py-3">
-                                {history.booking_date} • {history.booking_time}
-                              </td>
-                              <td className="px-4 py-3 font-black text-[#8C471E] dark:text-[#E69D62]">{price}</td>
-                              <td className="px-4 py-3">
-                                <span className={`px-2.5 py-0.5 rounded-full font-bold border ${badges[history.status as keyof typeof badges] || 'bg-slate-50'}`}>
-                                  {history.status}
-                                </span>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                <div className="overflow-hidden rounded-2xl border border-border-table bg-background-primary-default">
+                  <Table aria-label="Customer booking history" size="sm" selectionMode="none">
+                    <TableHeader>
+                      <TableColumn id="service" isRowHeader>Service Name</TableColumn>
+                      <TableColumn id="vehicle">Vehicle</TableColumn>
+                      <TableColumn id="date">Scheduled Date</TableColumn>
+                      <TableColumn id="price" className="text-end">Price</TableColumn>
+                      <TableColumn id="status">Status</TableColumn>
+                    </TableHeader>
+                    <TableBody>
+                      {customerHistory.map((history) => {
+                        const servName = history.services?.name || 'Custom Wash'
+                        const price = history.services?.price ? `₹${parseFloat(history.services.price.toString()).toFixed(2)}` : '-'
+                        return (
+                          <TableRow key={history.id} id={history.id} className="hover:bg-background-secondary-hover">
+                            <TableCell className="text-body-medium text-text-primary">{servName}</TableCell>
+                            <TableCell className="text-body-medium text-text-secondary">{history.vehicle_type}</TableCell>
+                            <TableCell className="whitespace-nowrap text-body-medium text-text-secondary">{history.booking_date} • {history.booking_time}</TableCell>
+                            <TableCell className="text-end text-body-medium tabular-nums text-text-primary">{price}</TableCell>
+                            <TableCell>
+                              <Chip variant="caption" color={HISTORY_CHIP_COLORS[history.status] || 'gray'}>
+                                {history.status}
+                              </Chip>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
                 </div>
               )}
             </div>

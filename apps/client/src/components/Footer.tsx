@@ -29,7 +29,7 @@ const TwitterIcon: React.FC<{ className?: string }> = ({ className = "h-5 w-5" }
 )
 
 export const Footer: React.FC = () => {
-  const [businessName, setBusinessName] = useState('RWash – Premium Car Detailing')
+  const [businessName, setBusinessName] = useState('RWash â€“ Premium Car Detailing')
   const [phone, setPhone] = useState('')
   const [address, setAddress] = useState('')
   const [socialLinks, setSocialLinks] = useState({
@@ -43,7 +43,7 @@ export const Footer: React.FC = () => {
     const fetchSettings = async () => {
       try {
         const { data } = await supabase
-          .from('settings')
+          .from('public_settings')
           .select('*')
           .eq('id', 1)
           .maybeSingle()
@@ -79,7 +79,7 @@ export const Footer: React.FC = () => {
   return (
     <div className="relative mt-28 font-sans overflow-hidden">
 
-      {/* DYNAMIC THEME WAVES — 100% Theme Driven (Zero Hardcoded Brown) */}
+      {/* DYNAMIC THEME WAVES â€” 100% Theme Driven (Zero Hardcoded Brown) */}
       <div className="w-full overflow-hidden leading-none relative z-10 -mb-1 pointer-events-none h-28 md:h-40">
         
         {/* Layer 1: Primary ribbon */}
@@ -125,7 +125,7 @@ export const Footer: React.FC = () => {
 
       </div>
 
-      {/* FOOTER CONTAINER — 100% Theme Driven */}
+      {/* FOOTER CONTAINER â€” 100% Theme Driven */}
       <footer
         className="pt-6 pb-12 transition-colors duration-300 relative z-10 border-t"
         style={{
@@ -164,7 +164,7 @@ export const Footer: React.FC = () => {
 
             <Link
               to="/book"
-              className="px-6 py-3.5 text-white font-display font-bold text-xs uppercase tracking-[0.12em] rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer whitespace-nowrap hover:scale-105 active:scale-95"
+              className="w-full sm:w-auto justify-center px-6 py-3.5 text-white font-display font-bold text-xs uppercase tracking-[0.12em] rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer hover:scale-105 active:scale-95"
               style={{ backgroundColor: 'var(--theme-dp, #3b82f6)' }}
             >
               <span>Book Appointment</span>
@@ -178,7 +178,7 @@ export const Footer: React.FC = () => {
             {/* Column 1: Brand, Description & Social Media */}
             <div className="space-y-4">
               <Link to="/" className="flex items-center gap-3 group">
-                {/* Brand Car Themed Icon Card — exact same color as Droplets */}
+                {/* Brand Car Themed Icon Card â€” exact same color as Droplets */}
                 <div
                   className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-md group-hover:scale-105 transition-transform duration-300"
                   style={{ backgroundColor: 'var(--theme-dp, #3b82f6)', color: '#ffffff' }}
@@ -193,7 +193,7 @@ export const Footer: React.FC = () => {
                 Premium eco-friendly doorstep car detailing. Restoring paint clarity, showroom mirror gloss, and interior decontamination.
               </p>
 
-              {/* Social Media Buttons — Unified Themed Icon Cards */}
+              {/* Social Media Buttons â€” Unified Themed Icon Cards */}
               <div className="pt-2 space-y-2">
                 <p className="font-display text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: 'var(--theme-dp, #60a5fa)' }}>
                   Follow Us On Social Media
@@ -325,7 +325,7 @@ export const Footer: React.FC = () => {
             }}
           >
             <p className="flex items-center gap-1.5">
-              © {new Date().getFullYear()} {businessName}. Built with{' '}
+              Â© {new Date().getFullYear()} {businessName}. Built with{' '}
               <Heart
                 className="h-3.5 w-3.5 inline"
                 style={{ color: 'var(--theme-dp, #3b82f6)', fill: 'var(--theme-dp, #3b82f6)' }}

@@ -20,13 +20,13 @@ import { getAnalytics } from "firebase/analytics";
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 export const firebaseConfig = {
-  apiKey: "AIzaSyCr3yvn545KJwZh6zkAzHoakbbHC9k3J9g",
-  authDomain: "carwash-7c308.firebaseapp.com",
-  projectId: "carwash-7c308",
-  storageBucket: "carwash-7c308.firebasestorage.app",
-  messagingSenderId: "531658229291",
-  appId: "1:531658229291:web:e553c36c9942bac1764c6e",
-  measurementId: "G-3CHCXZEDK6",
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
 // Initialize Firebase

@@ -1,5 +1,27 @@
-import React, { useEffect, useState, useRef } from 'react'
-import { ShieldCheck, Search, Users, IndianRupee, Calendar, Sparkles, Plus, Edit2, Trash2, CheckCircle2, Tag, Layers } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import {
+  RiCalendarLine,
+  RiCheckboxCircleLine,
+  RiDeleteBin6Line,
+  RiMoneyRupeeCircleLine,
+  RiPencilLine,
+  RiPriceTag3Line,
+  RiShieldCheckLine,
+  RiStarLine,
+} from '@remixicon/react'
+import { Button } from '@/components/base/buttons/button'
+import { IconButton } from '@/components/base/buttons/icon-button'
+import { Input } from '@/components/base/input/input'
+import { Textarea } from '@/components/base/textarea/textarea'
+import { Select, SelectItem } from '@/components/base/select/select'
+import { SearchField } from '@/components/base/search-field/search-field'
+import { Checkbox } from '@/components/base/checkbox/checkbox'
+import { Chip } from '@/components/base/badges/chip'
+import type { ChipColor } from '@/components/base/badges/chip'
+import { Avatar } from '@/components/base/avatar/avatar'
+import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@/components/base/table/table'
+import { Tabs, TabList, Tab, TabPanel } from '@/components/base/tabs/tabs'
+import { cx } from '@/utils/cx'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
 import { SkeletonLoader } from '../components/Spinner'
@@ -80,6 +102,13 @@ const DEFAULT_PLANS: SubscriptionPlan[] = [
     popular: false
   }
 ]
+
+const STATUS_COLORS: Record<string, ChipColor> = {
+  Active: 'lime',
+  Cancelled: 'yellow',
+  Expired: 'neutral',
+  Suspended: 'rose',
+}
 
 export const Subscriptions: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'members' | 'plans'>('members')
@@ -374,296 +403,275 @@ export const Subscriptions: React.FC = () => {
     .reduce((sum, s) => sum + parseFloat(s.price.toString()), 0)
 
   return (
-    <div className="space-y-6 text-left">
+    <div className="flex flex-col gap-6 text-start">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 animate-fade-in">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Detailing Subscriptions & Custom Offers</h1>
-          <p className="text-slate-500 text-sm mt-0.5 font-medium">Manage customer membership passes, active cycles, and create custom subscription plans with special offer tags.</p>
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between animate-fade-in">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-title-1-semibold text-text-primary">Detailing Subscriptions & Custom Offers</h1>
+          <p className="text-body-2-regular text-text-secondary">Manage customer membership passes, active cycles, and create custom subscription plans with special offer tags.</p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={openCreatePlanModal}
-            className="px-4 py-2.5 bg-[#8B5E3C] hover:bg-[#6D472B] text-white font-extrabold rounded-xl shadow-md text-xs uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-all"
-          >
-            <Plus className="h-4 w-4" /> Create Custom Plan
-          </button>
-        </div>
+        <Button leadingIcon={RiPriceTag3Line} onClick={openCreatePlanModal}>Create Custom Plan</Button>
       </div>
 
       {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 animate-fade-in">
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Members</span>
-            <span className="block text-2xl font-black text-slate-800">{activeSubs}</span>
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-3 animate-fade-in">
+        <div className="flex items-center justify-between rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs">
+          <div className="flex flex-col gap-1">
+            <span className="text-caption-1-semibold uppercase tracking-wide text-text-tertiary">Active Members</span>
+            <span className="text-display-4-semibold text-text-primary">{activeSubs}</span>
           </div>
-          <div className="w-12 h-12 bg-emerald-50 rounded-2xl flex items-center justify-center text-emerald-600">
-            <ShieldCheck className="h-6 w-6" />
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Plans Available</span>
-            <span className="block text-2xl font-black text-slate-800">{customPlans.filter(p => p.is_active).length}</span>
-          </div>
-          <div className="w-12 h-12 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600">
-            <Layers className="h-6 w-6" />
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-background-secondary-default text-accent-600">
+            <RiShieldCheckLine className="size-6" aria-hidden />
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Monthly Recurring Revenue</span>
-            <span className="block text-2xl font-black text-slate-800">₹{mrr.toFixed(2)}</span>
+        <div className="flex items-center justify-between rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs">
+          <div className="flex flex-col gap-1">
+            <span className="text-caption-1-semibold uppercase tracking-wide text-text-tertiary">Active Plans Available</span>
+            <span className="text-display-4-semibold text-text-primary">{customPlans.filter(p => p.is_active).length}</span>
           </div>
-          <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600">
-            <IndianRupee className="h-6 w-6" />
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-background-secondary-default text-accent-600">
+            <RiPriceTag3Line className="size-6" aria-hidden />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs">
+          <div className="flex flex-col gap-1">
+            <span className="text-caption-1-semibold uppercase tracking-wide text-text-tertiary">Monthly Recurring Revenue</span>
+            <span className="text-display-4-semibold text-text-primary">₹{mrr.toFixed(2)}</span>
+          </div>
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-background-secondary-default text-accent-600">
+            <RiMoneyRupeeCircleLine className="size-6" aria-hidden />
           </div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 gap-6">
-        <button
-          onClick={() => setActiveTab('members')}
-          className={`pb-3 text-xs font-black uppercase tracking-wider transition-all cursor-pointer relative ${
-            activeTab === 'members'
-              ? 'text-[#8B5E3C] border-b-2 border-[#8B5E3C]'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          Active Member Passes ({subscriptions.length})
-        </button>
+      <Tabs
+        selectedKey={activeTab}
+        onSelectionChange={(key) => setActiveTab(key as 'members' | 'plans')}
+      >
+        <TabList>
+          <Tab id="members" count={subscriptions.length}>Active Member Passes</Tab>
+          <Tab id="plans" count={customPlans.length}>Custom Subscription Plans & Offers</Tab>
+        </TabList>
 
-        <button
-          onClick={() => setActiveTab('plans')}
-          className={`pb-3 text-xs font-black uppercase tracking-wider transition-all cursor-pointer relative ${
-            activeTab === 'plans'
-              ? 'text-[#8B5E3C] border-b-2 border-[#8B5E3C]'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          Custom Subscription Plans & Offers ({customPlans.length})
-        </button>
-      </div>
-
-      {/* TAB 1: Member Subscriptions */}
-      {activeTab === 'members' && (
-        <div className="space-y-4">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="relative flex-1">
-              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <Search className="h-4.5 w-4.5" />
-              </span>
-              <input
-                type="text"
+        {/* TAB 1: Member Subscriptions */}
+        <TabPanel id="members">
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs md:flex-row md:items-center md:justify-between">
+              <SearchField
+                aria-label="Search member name, email or plan"
                 placeholder="Search member name, email or plan..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-750 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs"
+                onChange={setSearchTerm}
+                shape="rounded"
+                className="flex-1"
               />
-            </div>
 
-            <div className="flex items-center gap-2 min-w-max">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status:</span>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500"
-              >
-                <option value="All">All Statuses</option>
-                <option value="Active">Active</option>
-                <option value="Cancelled">Cancelled</option>
-                <option value="Suspended">Suspended</option>
-              </select>
-            </div>
-          </div>
-
-          {filteredSubscribers.length === 0 ? (
-            <div className="bg-white rounded-3xl border border-slate-200 py-16 text-center shadow-xs">
-              <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 mx-auto mb-4 border border-slate-100">
-                <ShieldCheck className="h-7 w-7" />
+              <div className="flex min-w-max items-center gap-2">
+                <span className="text-caption-1-semibold uppercase tracking-wide text-text-tertiary">Status:</span>
+                <Select
+                  aria-label="Status"
+                  selectedKey={statusFilter}
+                  onSelectionChange={(key) => setStatusFilter(String(key ?? 'All'))}
+                  triggerClassName="min-w-32"
+                >
+                  <SelectItem id="All" textValue="All Statuses">All Statuses</SelectItem>
+                  <SelectItem id="Active" textValue="Active">Active</SelectItem>
+                  <SelectItem id="Cancelled" textValue="Cancelled">Cancelled</SelectItem>
+                  <SelectItem id="Suspended" textValue="Suspended">Suspended</SelectItem>
+                </Select>
               </div>
-              <h3 className="text-lg font-bold text-slate-800">No Active Members Found</h3>
-              <p className="text-slate-450 text-sm mt-1 max-w-xs mx-auto">Member passes will appear here when clients subscribe to plans.</p>
             </div>
-          ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-black uppercase tracking-wider text-slate-450">
-                      <th className="px-6 py-4">Customer Details</th>
-                      <th className="px-6 py-4">Plan Name</th>
-                      <th className="px-6 py-4">Pricing</th>
-                      <th className="px-6 py-4">Next Renewal / Expiry</th>
-                      <th className="px-6 py-4">Status</th>
-                      <th className="px-6 py-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+
+            {filteredSubscribers.length === 0 ? (
+              <div className="rounded-3xl border border-border-button-default bg-background-primary-default py-16 text-center shadow-xs">
+                <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-3xl border border-border-button-default bg-background-secondary-default text-foreground-icon-tertiary">
+                  <RiShieldCheckLine className="size-7" aria-hidden />
+                </div>
+                <h3 className="text-title-3-semibold text-text-primary">No Active Members Found</h3>
+                <p className="mx-auto mt-1 max-w-xs text-body-2-regular text-text-tertiary">Member passes will appear here when clients subscribe to plans.</p>
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-3xl border border-border-button-default bg-background-primary-default shadow-xs">
+                <Table aria-label="Active member passes" size="sm" selectionMode="none">
+                  <TableHeader>
+                    <TableColumn id="customer" isRowHeader>Customer Details</TableColumn>
+                    <TableColumn id="plan">Plan Name</TableColumn>
+                    <TableColumn id="pricing">Pricing</TableColumn>
+                    <TableColumn id="renewal">Next Renewal / Expiry</TableColumn>
+                    <TableColumn id="status">Status</TableColumn>
+                    <TableColumn id="actions" className="text-end">Actions</TableColumn>
+                  </TableHeader>
+                  <TableBody>
                     {filteredSubscribers.map((sub) => (
-                      <tr key={sub.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-6 py-4">
-                          <div className="font-bold text-slate-800">{sub.customers?.name || 'Customer'}</div>
-                          <div className="text-[10px] text-slate-450 mt-0.5">{sub.customers?.email || 'N/A'}</div>
-                        </td>
-                        <td className="px-6 py-4 font-semibold text-slate-800">{sub.plan_name}</td>
-                        <td className="px-6 py-4">
-                          <span className="font-bold text-slate-800">₹{sub.price}</span>
-                          <span className="text-[10px] text-slate-450"> / {sub.billing_cycle || 'Monthly'}</span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-1.5 font-semibold text-slate-600">
-                            <Calendar className="h-4 w-4 text-slate-400" />
+                      <TableRow key={sub.id} id={sub.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <Avatar
+                              size="sm"
+                              initials={(sub.customers?.name || 'Customer')
+                                .split(' ')
+                                .map((part) => part.charAt(0))
+                                .slice(0, 2)
+                                .join('')
+                                .toUpperCase()}
+                            />
+                            <div className="flex flex-col">
+                              <span className="text-body-medium text-text-primary">{sub.customers?.name || 'Customer'}</span>
+                              <span className="text-caption-1-regular text-text-tertiary">{sub.customers?.email || 'N/A'}</span>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>{sub.plan_name}</TableCell>
+                        <TableCell>
+                          <span className="text-body-medium text-text-primary">₹{sub.price}</span>
+                          <span className="text-caption-1-regular text-text-tertiary"> / {sub.billing_cycle || 'Monthly'}</span>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5 text-text-secondary">
+                            <RiCalendarLine className="size-4 shrink-0 text-foreground-icon-tertiary" aria-hidden />
                             <span>{new Date(sub.end_date).toLocaleDateString()}</span>
                           </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold border ${
-                            sub.status === 'Active' 
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : sub.status === 'Cancelled'
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                          }`}>
-                            {sub.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex gap-2 justify-end">
+                        </TableCell>
+                        <TableCell>
+                          <Chip variant="caption" color={STATUS_COLORS[sub.status] || 'neutral'}>{sub.status}</Chip>
+                        </TableCell>
+                        <TableCell className="text-end">
+                          <div className="flex justify-end gap-2">
                             {sub.status !== 'Active' && (
-                              <button
-                                onClick={() => updateSubStatus(sub.id, 'Active')}
+                              <Button
+                                variant="secondary"
+                                size="xs"
                                 disabled={updatingId === sub.id}
-                                className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded font-black text-[9px] uppercase tracking-wider cursor-pointer"
+                                onClick={() => updateSubStatus(sub.id, 'Active')}
                               >
                                 Activate
-                              </button>
+                              </Button>
                             )}
                             {sub.status !== 'Suspended' && (
-                              <button
-                                onClick={() => updateSubStatus(sub.id, 'Suspended')}
+                              <Button
+                                variant="secondary"
+                                size="xs"
                                 disabled={updatingId === sub.id}
-                                className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded font-black text-[9px] uppercase tracking-wider cursor-pointer"
+                                onClick={() => updateSubStatus(sub.id, 'Suspended')}
                               >
                                 Suspend
-                              </button>
+                              </Button>
                             )}
                             {sub.status !== 'Cancelled' && (
-                              <button
-                                onClick={() => updateSubStatus(sub.id, 'Cancelled')}
+                              <Button
+                                variant="secondary"
+                                size="xs"
                                 disabled={updatingId === sub.id}
-                                className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded font-black text-[9px] uppercase tracking-wider cursor-pointer"
+                                onClick={() => updateSubStatus(sub.id, 'Cancelled')}
                               >
                                 Cancel
-                              </button>
+                              </Button>
                             )}
                           </div>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        </TabPanel>
 
-      {/* TAB 2: Subscription Plans & Offers Manager */}
-      {activeTab === 'plans' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {customPlans.map((plan) => (
-            <div
-              key={plan.id}
-              className={`bg-white rounded-3xl border p-6 flex flex-col justify-between transition-all relative ${
-                plan.popular 
-                  ? 'border-amber-500 shadow-md ring-2 ring-amber-500/20' 
-                  : 'border-slate-200 shadow-xs'
-              } ${!plan.is_active ? 'opacity-65 bg-slate-50/70' : ''}`}
-            >
-              {/* Offer Tag Badge */}
-              {plan.offer_tag && (
-                <div className="absolute -top-3 left-6 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-md flex items-center gap-1">
-                  <Tag className="h-3 w-3" />
-                  <span>{plan.offer_tag}</span>
-                </div>
-              )}
+        {/* TAB 2: Subscription Plans & Offers Manager */}
+        <TabPanel id="plans">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {customPlans.map((plan) => (
+              <div
+                key={plan.id}
+                className={cx(
+                  'relative flex flex-col justify-between rounded-3xl border bg-background-primary-default p-6 shadow-xs transition-all',
+                  plan.popular ? 'border-accent-500 ring-2 ring-accent-500/20' : 'border-border-button-default',
+                  !plan.is_active && 'bg-background-secondary-default opacity-65',
+                )}
+              >
+                {/* Offer Tag Badge */}
+                {plan.offer_tag && (
+                  <Chip
+                    variant="caption"
+                    color="orange"
+                    className="absolute -top-3 start-6 gap-1 rounded-full px-3 shadow-xs"
+                  >
+                    <RiPriceTag3Line className="size-3" aria-hidden />
+                    {plan.offer_tag}
+                  </Chip>
+                )}
 
-              {plan.popular && (
-                <span className="absolute top-3 right-3 bg-amber-500 text-slate-950 text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full flex items-center gap-1 shadow-xs">
-                  <Sparkles className="h-3 w-3" /> Popular
-                </span>
-              )}
+                {plan.popular && (
+                  <Chip
+                    variant="caption"
+                    color="purple"
+                    className="absolute end-3 top-3 gap-1 rounded-full"
+                  >
+                    <RiStarLine className="size-3" aria-hidden /> Popular
+                  </Chip>
+                )}
 
-              <div className="space-y-4 pt-2">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-extrabold text-slate-900 text-base">{plan.name}</h3>
-                    <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md ${
-                      plan.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
-                    }`}>
-                      {plan.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-1 mt-1">
-                    <span className="text-3xl font-black text-slate-900">₹{plan.price}</span>
-                    <span className="text-slate-500 text-xs font-semibold">/{plan.billing_cycle || 'Monthly'}</span>
-                  </div>
-                </div>
-
-                {/* Features Checklist */}
-                <div className="space-y-2.5 pt-3 border-t border-slate-100">
-                  {Array.isArray(plan.features) && plan.features.map((feat, idx) => (
-                    <div key={idx} className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-500 flex-shrink-0" />
-                      <span>{feat}</span>
+                <div className="flex flex-col gap-4 pt-2">
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-title-3-semibold text-text-primary">{plan.name}</h3>
+                      <Chip variant="caption" color={plan.is_active ? 'lime' : 'neutral'}>
+                        {plan.is_active ? 'Active' : 'Inactive'}
+                      </Chip>
                     </div>
-                  ))}
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-display-4-semibold text-text-primary">₹{plan.price}</span>
+                      <span className="text-body-2-regular text-text-secondary">/{plan.billing_cycle || 'Monthly'}</span>
+                    </div>
+                  </div>
+
+                  {/* Features Checklist */}
+                  <div className="flex flex-col gap-2.5 border-t border-separator-border pt-3">
+                    {Array.isArray(plan.features) && plan.features.map((feat, idx) => (
+                      <div key={idx} className="flex items-center gap-2 text-body-2-regular text-text-secondary">
+                        <RiCheckboxCircleLine className="size-4 shrink-0 text-accent-600" aria-hidden />
+                        <span>{feat}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="mt-6 flex items-center justify-between gap-2 border-t border-separator-border pt-6">
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={() => handleTogglePlanActive(plan)}
+                  >
+                    {plan.is_active ? 'Deactivate' : 'Activate'}
+                  </Button>
+
+                  <div className="flex items-center gap-2">
+                    <IconButton
+                      icon={RiPencilLine}
+                      size="small"
+                      aria-label={`Edit ${plan.name}`}
+                      onClick={() => openEditPlanModal(plan)}
+                    />
+                    <IconButton
+                      icon={RiDeleteBin6Line}
+                      size="small"
+                      aria-label={`Delete ${plan.name}`}
+                      onClick={() => handleDeletePlan(plan.id, plan.name)}
+                      className="text-text-error-primary"
+                    />
+                  </div>
                 </div>
               </div>
-
-              {/* Action Buttons */}
-              <div className="pt-6 border-t border-slate-100 mt-6 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleTogglePlanActive(plan)}
-                  className={`px-3 py-1.5 rounded-xl font-extrabold text-[10px] uppercase tracking-wider transition-all cursor-pointer ${
-                    plan.is_active
-                      ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
-                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                  }`}
-                >
-                  {plan.is_active ? 'Deactivate' : 'Activate'}
-                </button>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openEditPlanModal(plan)}
-                    className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all cursor-pointer"
-                    title="Edit Plan"
-                  >
-                    <Edit2 className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeletePlan(plan.id, plan.name)}
-                    className="p-2 text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-all cursor-pointer"
-                    title="Delete Plan"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        </TabPanel>
+      </Tabs>
 
       {/* CREATE / EDIT PLAN MODAL */}
       <Modal
@@ -671,109 +679,70 @@ export const Subscriptions: React.FC = () => {
         onClose={() => setIsPlanModalOpen(false)}
         title={editingPlan ? `Edit Subscription Plan: ${editingPlan.name}` : "Create Custom Subscription Plan & Offer"}
       >
-        <form onSubmit={handleSavePlan} className="space-y-4 text-left">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Plan Name *</label>
-              <input
-                type="text"
-                required
-                value={planName}
-                onChange={(e) => setPlanName(e.target.value)}
-                placeholder="e.g. Royal Polish Pass"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]"
-              />
-            </div>
+        <form onSubmit={handleSavePlan} className="flex flex-col gap-4 text-start">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Input
+              label="Plan Name"
+              isRequired
+              value={planName}
+              onChange={setPlanName}
+              placeholder="e.g. Royal Polish Pass"
+            />
 
-            <div>
-              <label className="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Price (₹) *</label>
-              <input
-                type="number"
-                required
-                value={planPrice}
-                onChange={(e) => setPlanPrice(e.target.value)}
-                placeholder="e.g. 1499"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Billing Cycle</label>
-              <select
-                value={billingCycle}
-                onChange={(e) => setBillingCycle(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]"
-              >
-                <option value="Monthly">Monthly</option>
-                <option value="Quarterly">Quarterly</option>
-                <option value="Yearly">Yearly</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">Offer Tag / Discount Badge</label>
-              <input
-                type="text"
-                value={offerTag}
-                onChange={(e) => setOfferTag(e.target.value)}
-                placeholder="e.g. 🔥 SAVE 30% OFF or FLAT ₹500 OFF"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-extrabold text-slate-700 uppercase mb-1">
-              Included Features List (One per line)
-            </label>
-            <textarea
-              rows={4}
-              value={featuresText}
-              onChange={(e) => setFeaturesText(e.target.value)}
-              placeholder="e.g.&#10;4 Doorstep Steam Washes / Mo&#10;Full Interior Deep Vacuuming&#10;Hydrophobic Ceramic Coating&#10;Priority Slot Booking"
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]"
+            <Input
+              label="Price (₹)"
+              type="number"
+              isRequired
+              value={planPrice}
+              onChange={setPlanPrice}
+              placeholder="e.g. 1499"
             />
           </div>
 
-          <div className="flex items-center gap-6 pt-2">
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
-              <input
-                type="checkbox"
-                checked={isPopular}
-                onChange={(e) => setIsPopular(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 accent-[#8B5E3C] cursor-pointer"
-              />
-              <span>Mark as Popular / Best Value</span>
-            </label>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Select
+              label="Billing Cycle"
+              selectedKey={billingCycle}
+              onSelectionChange={(key) => setBillingCycle(String(key ?? 'Monthly'))}
+              className="w-full"
+              triggerClassName="w-full"
+            >
+              <SelectItem id="Monthly" textValue="Monthly">Monthly</SelectItem>
+              <SelectItem id="Quarterly" textValue="Quarterly">Quarterly</SelectItem>
+              <SelectItem id="Yearly" textValue="Yearly">Yearly</SelectItem>
+            </Select>
 
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 accent-[#8B5E3C] cursor-pointer"
-              />
-              <span>Active for Client Purchase</span>
-            </label>
+            <Input
+              label="Offer Tag / Discount Badge"
+              value={offerTag}
+              onChange={setOfferTag}
+              placeholder="e.g. 🔥 SAVE 30% OFF or FLAT ₹500 OFF"
+            />
           </div>
 
-          <div className="pt-4 border-t border-slate-200 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setIsPlanModalOpen(false)}
-              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={savingPlan}
-              className="px-6 py-2.5 bg-[#8B5E3C] hover:bg-[#6D472B] text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md cursor-pointer disabled:opacity-50"
-            >
+          <Textarea
+            label="Included Features List (One per line)"
+            rows={4}
+            value={featuresText}
+            onChange={setFeaturesText}
+            placeholder={'e.g.\n4 Doorstep Steam Washes / Mo\nFull Interior Deep Vacuuming\nHydrophobic Ceramic Coating\nPriority Slot Booking'}
+          />
+
+          <div className="flex items-center gap-6 pt-2">
+            <Checkbox isSelected={isPopular} onChange={setIsPopular}>
+              Mark as Popular / Best Value
+            </Checkbox>
+
+            <Checkbox isSelected={isActive} onChange={setIsActive}>
+              Active for Client Purchase
+            </Checkbox>
+          </div>
+
+          <div className="flex justify-end gap-3 border-t border-separator-border pt-4">
+            <Button variant="secondary" onClick={() => setIsPlanModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={savingPlan}>
               {savingPlan ? 'Saving Plan...' : editingPlan ? 'Update Plan' : 'Create Custom Plan'}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>

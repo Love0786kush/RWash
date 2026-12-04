@@ -1,6 +1,6 @@
 // apps/client/src/pages/ClientLogin.tsx
 // Multi-Provider Authentication: Google, Phone OTP, Email+Password
-// Signup: Name+Phone+Email → Email OTP verify → Set Password
+// Signup: Name+Phone+Email â†’ Email OTP verify â†’ Set Password
 import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { useClientAuth } from '../context/ClientAuthContext'
@@ -24,8 +24,9 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { supabase } from '../supabaseClient'
+import { Turnstile } from '../components/Turnstile'
 
-// ─── 6-Digit OTP Box ──────────────────────────────────────────────────────────
+// â”€â”€â”€ 6-Digit OTP Box â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 interface OtpInputProps {
   value: string
@@ -35,12 +36,13 @@ interface OtpInputProps {
   onComplete?: (otp: string) => void
 }
 
-const OtpInput: React.FC<OtpInputProps> = ({ value, onChange, disabled, length = 6, onComplete }) => {
+export const OtpInput: React.FC<OtpInputProps> = ({ value, onChange, disabled, length = 6, onComplete }) => {
   const inputRefs = useRef<(HTMLInputElement | null)[]>([])
-  const digits = Array.from({ length }, (_, i) => value[i] || '')
+  // Spaces keep a cleared middle slot in place so later digits never shift left.
+  const digits = Array.from({ length }, (_, i) => value[i] || ' ')
 
   useEffect(() => {
-    const firstEmpty = digits.findIndex((d) => !d)
+    const firstEmpty = digits.findIndex((d) => !d || d === ' ')
     const idx = firstEmpty === -1 ? length - 1 : firstEmpty
     inputRefs.current[idx]?.focus()
   }, [length])
@@ -48,15 +50,26 @@ const OtpInput: React.FC<OtpInputProps> = ({ value, onChange, disabled, length =
   const handleDigitChange = (index: number, e: React.ChangeEvent<HTMLInputElement>) => {
     const char = e.target.value.replace(/\D/g, '').slice(-1)
     const next = [...digits]
-    next[index] = char
+    next[index] = char || ' '
     const combined = next.join('')
     onChange(combined)
     if (char && index < length - 1) inputRefs.current[index + 1]?.focus()
-    if (combined.length === length && onComplete) onComplete(combined)
+    if (!combined.includes(' ') && onComplete) onComplete(combined)
   }
 
   const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !digits[index] && index > 0) inputRefs.current[index - 1]?.focus()
+    if (e.key === 'Backspace') {
+      e.preventDefault()
+      const next = [...digits]
+      if (next[index] && next[index] !== ' ') {
+        next[index] = ' '
+        onChange(next.join(''))
+      } else if (index > 0) {
+        next[index - 1] = ' '
+        onChange(next.join(''))
+        inputRefs.current[index - 1]?.focus()
+      }
+    }
     if (e.key === 'ArrowLeft' && index > 0) inputRefs.current[index - 1]?.focus()
     if (e.key === 'ArrowRight' && index < length - 1) inputRefs.current[index + 1]?.focus()
   }
@@ -65,9 +78,10 @@ const OtpInput: React.FC<OtpInputProps> = ({ value, onChange, disabled, length =
     e.preventDefault()
     const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, length)
     if (pasted) {
-      onChange(pasted)
+      const filled = (pasted + ' '.repeat(length)).slice(0, length)
+      onChange(filled)
       inputRefs.current[Math.min(pasted.length, length - 1)]?.focus()
-      if (pasted.length === length && onComplete) onComplete(pasted)
+      if (!filled.includes(' ') && onComplete) onComplete(filled)
     }
   }
 
@@ -82,12 +96,12 @@ const OtpInput: React.FC<OtpInputProps> = ({ value, onChange, disabled, length =
           pattern="[0-9]*"
           maxLength={1}
           disabled={disabled}
-          value={digits[i] || ''}
+          value={digits[i] === ' ' ? '' : digits[i]}
           onChange={(e) => handleDigitChange(i, e)}
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={handlePaste}
           className={`w-9 h-12 sm:w-11 sm:h-13 text-center text-lg sm:text-xl font-bold rounded-xl border transition-all outline-none ${
-            digits[i]
+            digits[i] && digits[i] !== ' '
               ? 'border-[#8C471E] bg-[#8C471E]/5 text-[#3D1E0B] dark:text-white dark:bg-[#8C471E]/15 ring-2 ring-[#8C471E]/20'
               : 'border-[#E6CBB2] dark:border-[#42220f] bg-white dark:bg-[#1a0c04] text-[#3D1E0B] dark:text-white focus:border-[#8C471E] focus:ring-2 focus:ring-[#8C471E]/20'
           } disabled:opacity-40`}
@@ -97,7 +111,7 @@ const OtpInput: React.FC<OtpInputProps> = ({ value, onChange, disabled, length =
   )
 }
 
-// ─── Flow Screens ─────────────────────────────────────────────────────────────
+// â”€â”€â”€ Flow Screens â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 type Screen =
   | 'login'               // Default: Email + Password login
@@ -154,6 +168,8 @@ export const ClientLogin: React.FC = () => {
   // Branding
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [businessName, setBusinessName] = useState('RWash')
+  const [captchaSiteKey, setCaptchaSiteKey] = useState('')
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
 
   // Timers
   useEffect(() => {
@@ -184,20 +200,32 @@ export const ClientLogin: React.FC = () => {
   // Load brand details
   useEffect(() => {
     supabase
-      .from('settings')
-      .select('logo_url, business_name')
+      .from('public_settings')
+      .select('logo_url, business_name, social_links')
       .maybeSingle()
       .then(({ data }) => {
         if (data?.logo_url) setLogoUrl(data.logo_url)
         if (data?.business_name) setBusinessName(data.business_name)
+        setCaptchaSiteKey((data?.social_links as any)?.captcha?.site_key || '')
       })
       .catch(() => {})
   }, [])
 
-  // ─── 1. Email + Password Login (Direct — no secondary OTP) ────────────────
+  // â”€â”€â”€ 1. Email + Password Login (Direct â€” no secondary OTP) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const verifyCaptcha = async (): Promise<boolean> => {
+    if (!captchaSiteKey) return true
+    const { data, error } = await supabase.functions.invoke('verify-captcha', { body: { token: captchaToken } })
+    if (error || data?.ok === false) {
+      setErrorMsg(data?.error === 'captcha_required' ? 'Kripya verification complete karein.' : 'Verification failed. Dobara try karein.')
+      return false
+    }
+    return true
+  }
+
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMsg(null)
+    if (!await verifyCaptcha()) return
     setSubmitting(true)
     try {
       const res = await signInWithEmail(loginEmail.trim(), loginPassword)
@@ -221,7 +249,7 @@ export const ClientLogin: React.FC = () => {
     }
   }
 
-  // ─── 2. Google OAuth ───────────────────────────────────────────────────────
+  // â”€â”€â”€ 2. Google OAuth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleGoogleSignIn = async () => {
     setErrorMsg(null)
     try {
@@ -232,7 +260,7 @@ export const ClientLogin: React.FC = () => {
     }
   }
 
-  // ─── 3. Phone Sign In Flow ─────────────────────────────────────────────────
+  // â”€â”€â”€ 3. Phone Sign In Flow â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const handleSendPhoneOtp = async (e?: React.FormEvent) => {
     e?.preventDefault()
     setErrorMsg(null)
@@ -241,6 +269,7 @@ export const ClientLogin: React.FC = () => {
       showToast('Please enter a valid 10-digit number', 'warning')
       return
     }
+    if (!await verifyCaptcha()) return
     setSubmitting(true)
     try {
       const res = await sendMobileOtp(clean)
@@ -281,10 +310,11 @@ export const ClientLogin: React.FC = () => {
     }
   }
 
-  // ─── 4. Create Account Flow (Name + Phone + Email → OTP → Password) ───────
+  // â”€â”€â”€ 4. Create Account Flow (Name + Phone + Email â†’ OTP â†’ Password) â”€â”€â”€â”€â”€â”€â”€
   const handleStartSignup = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMsg(null)
+    if (!await verifyCaptcha()) return
 
     if (!signupName.trim()) {
       showToast('Please enter your full name', 'warning')
@@ -449,9 +479,9 @@ export const ClientLogin: React.FC = () => {
             </div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              SCREEN 1: SIGN IN — Email + Password (+ Google + Phone)
-          ═════════════════════════════════════════════════════════════════ */}
+          {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+              SCREEN 1: SIGN IN â€” Email + Password (+ Google + Phone)
+          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
           {screen === 'login' && (
             <div className="space-y-4">
               {/* Google 1-Click Button */}
@@ -520,7 +550,7 @@ export const ClientLogin: React.FC = () => {
                       required
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="••••••••"
+                      placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                       className={inputClass + ' pr-10'}
                     />
                     <button
@@ -546,9 +576,9 @@ export const ClientLogin: React.FC = () => {
             </div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              SCREEN 2: CREATE ACCOUNT — STEP 1: NAME, PHONE, EMAIL
-          ═════════════════════════════════════════════════════════════════ */}
+          {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+              SCREEN 2: CREATE ACCOUNT â€” STEP 1: NAME, PHONE, EMAIL
+          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
           {screen === 'signup_details' && (
             <div className="space-y-4">
               {/* Google 1-Click Button */}
@@ -597,7 +627,7 @@ export const ClientLogin: React.FC = () => {
                   </label>
                   <div className="relative">
                     <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pr-2.5 border-r border-[#E6CBB2] dark:border-[#42220f] text-[#5A3A1E] dark:text-[#D4B896] text-xs font-medium pointer-events-none">
-                      <span>🇮🇳</span>
+                      <span>ðŸ‡®ðŸ‡³</span>
                       <span>+91</span>
                     </div>
                     <input
@@ -645,9 +675,9 @@ export const ClientLogin: React.FC = () => {
             </div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              SCREEN 3: CREATE ACCOUNT — STEP 2: EMAIL OTP VERIFICATION
-          ═════════════════════════════════════════════════════════════════ */}
+          {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+              SCREEN 3: CREATE ACCOUNT â€” STEP 2: EMAIL OTP VERIFICATION
+          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
           {screen === 'signup_email_otp' && (
             <div className="space-y-4">
               <div>
@@ -702,9 +732,9 @@ export const ClientLogin: React.FC = () => {
             </div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              SCREEN 4: CREATE ACCOUNT — STEP 3: SET PASSWORD
-          ═════════════════════════════════════════════════════════════════ */}
+          {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+              SCREEN 4: CREATE ACCOUNT â€” STEP 3: SET PASSWORD
+          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
           {screen === 'signup_password' && (
             <div className="space-y-5">
               <div>
@@ -732,7 +762,7 @@ export const ClientLogin: React.FC = () => {
                       autoFocus
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="••••••••"
+                      placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                       className={inputClass + ' pr-10'}
                     />
                     <button
@@ -757,7 +787,7 @@ export const ClientLogin: React.FC = () => {
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="••••••••"
+                      placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                       className={inputClass}
                     />
                   </div>
@@ -775,9 +805,9 @@ export const ClientLogin: React.FC = () => {
             </div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              SCREEN 5: PHONE LOGIN — NUMBER INPUT
-          ═════════════════════════════════════════════════════════════════ */}
+          {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+              SCREEN 5: PHONE LOGIN â€” NUMBER INPUT
+          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
           {screen === 'phone_input' && (
             <div className="space-y-5">
               <div>
@@ -803,7 +833,7 @@ export const ClientLogin: React.FC = () => {
                   </label>
                   <div className="relative">
                     <div className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center gap-1 pr-2.5 border-r border-[#E6CBB2] dark:border-[#42220f] text-[#5A3A1E] dark:text-[#D4B896] text-xs font-medium pointer-events-none">
-                      <span>🇮🇳</span>
+                      <span>ðŸ‡®ðŸ‡³</span>
                       <span>+91</span>
                     </div>
                     <input
@@ -840,9 +870,9 @@ export const ClientLogin: React.FC = () => {
             </div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              SCREEN 6: PHONE LOGIN — SMS OTP VERIFICATION
-          ═════════════════════════════════════════════════════════════════ */}
+          {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+              SCREEN 6: PHONE LOGIN â€” SMS OTP VERIFICATION
+          â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
           {screen === 'phone_otp' && (
             <div className="space-y-4">
               <div>
@@ -896,11 +926,15 @@ export const ClientLogin: React.FC = () => {
             </div>
           )}
 
+          <div className="mt-5 border-t border-[#E6CBB2]/60 dark:border-[#42220f]/60 pt-4">
+            <Turnstile siteKey={captchaSiteKey} onToken={setCaptchaToken} />
+          </div>
+
         </div>
 
         {/* Footer info */}
         <div className="flex items-center justify-between mt-5 px-2 text-[11px] text-[#B8977D]">
-          <span>© {new Date().getFullYear()} {businessName}</span>
+          <span>Â© {new Date().getFullYear()} {businessName}</span>
           <div className="flex items-center gap-3">
             <Link to="/privacy" className="hover:underline">Privacy</Link>
             <Link to="/terms" className="hover:underline">Terms</Link>

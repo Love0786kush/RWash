@@ -1,11 +1,31 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Plus, Trash2, Eye, EyeOff, Upload, Image as ImageIcon, Edit2, Link, Tag, ExternalLink } from 'lucide-react'
+import {
+  RiAddLine,
+  RiCloseLine,
+  RiDeleteBin6Line,
+  RiEyeLine,
+  RiEyeOffLine,
+  RiImageLine,
+  RiLink,
+  RiPencilLine,
+  RiPriceTag3Line,
+} from '@remixicon/react'
+import { Button } from '@/components/base/buttons/button'
+import { IconButton } from '@/components/base/buttons/icon-button'
+import { Input } from '@/components/base/input/input'
+import { Select, SelectItem } from '@/components/base/select/select'
+import { Switch } from '@/components/base/switch/switch'
+import { Chip } from '@/components/base/badges/chip'
+import { FileUpload } from '@/components/base/file-upload/file-upload'
+import { ProgressBar } from '@/components/base/progress/progress'
+import { cx } from '@/utils/cx'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
 import { Spinner, SkeletonLoader } from '../components/Spinner'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { compressImageWithStats } from '../utils/imageCompressor'
+import { removeStorageImage } from '../utils/storage'
 
 interface BannerItem {
   id: string;
@@ -29,6 +49,8 @@ const CLIENT_PAGES = [
   { label: 'Subscriptions (Dashboard)', value: '/dashboard/subscriptions' },
   { label: 'Custom URL…', value: '__custom__' },
 ]
+
+const UPLOAD_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'] as const
 
 export const Banners: React.FC = () => {
   const [banners, setBanners] = useState<BannerItem[]>([])
@@ -92,8 +114,7 @@ export const Banners: React.FC = () => {
     }
   }, [])
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
+  const handleFileUpload = async (file: File) => {
     if (!file) return
 
     const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
@@ -160,7 +181,6 @@ export const Banners: React.FC = () => {
       setUploadProgress(null)
     } finally {
       setUploadingFile(false)
-      e.target.value = ''
     }
   }
 
@@ -283,19 +303,19 @@ export const Banners: React.FC = () => {
         if (retryError) throw retryError
       }
 
-      if (bannerToDelete.image_url && bannerToDelete.image_url.includes('rwash-images')) {
-        try {
-          const parts = bannerToDelete.image_url.split('/rwash-images/')
-          if (parts[1]) {
-            const rawPath = parts[1].split('?')[0]
-            await supabase.storage.from('rwash-images').remove([decodeURIComponent(rawPath)])
-          }
-        } catch (stErr) {
-          console.warn('Storage image deletion note:', stErr)
-        }
+      let storageError = false
+      try {
+        await removeStorageImage(bannerToDelete.image_url)
+      } catch (stErr) {
+        storageError = true
+        console.warn('Banner image cleanup failed:', stErr)
       }
 
-      showToast('Banner permanently deleted!', 'success')
+      if (storageError) {
+        showToast('Banner deleted, but its image could not be removed from storage.', 'warning')
+      } else {
+        showToast('Banner and its image were permanently deleted.', 'success')
+      }
       setIsConfirmOpen(false)
       setBannerToDelete(null)
       fetchBanners()
@@ -307,119 +327,113 @@ export const Banners: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 animate-fade-in">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Banner Management</h1>
-          <p className="text-slate-500 text-sm mt-0.5 font-medium">Upload banners with coupon codes & page redirects.</p>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between animate-fade-in">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-title-1-semibold text-text-primary">Banner Management</h1>
+          <p className="text-body-2-regular text-text-secondary">Upload banners with coupon codes & page redirects.</p>
         </div>
-        <button
-          onClick={openAddModal}
-          className="flex items-center justify-center gap-2 px-5 py-3 bg-primary-600 hover:bg-primary-700 active:scale-[0.98] text-white font-semibold rounded-2xl transition-all shadow-md shadow-primary-600/15"
-        >
-          <Plus className="h-5 w-5" />
-          <span>Upload Banner</span>
-        </button>
+        <Button leadingIcon={RiAddLine} onClick={openAddModal}>Upload Banner</Button>
       </div>
 
       {loading ? (
-        <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-xs">
+        <div
+          className="rounded-3xl border border-border-button-default bg-background-primary-default p-8 shadow-xs"
+          aria-busy="true"
+        >
           <SkeletonLoader rows={3} />
         </div>
       ) : banners.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-slate-200 py-16 text-center shadow-xs">
-          <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 mx-auto mb-4 border border-slate-100">
-            <ImageIcon className="h-7 w-7" />
+        <div className="rounded-3xl border border-border-button-default bg-background-primary-default py-16 text-center shadow-xs">
+          <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-3xl border border-border-button-default bg-background-secondary-default text-foreground-icon-tertiary">
+            <RiImageLine className="size-7" aria-hidden />
           </div>
-          <h3 className="text-lg font-bold text-slate-800">No Banners Found</h3>
-          <p className="text-slate-450 text-sm mt-1 max-w-xs mx-auto">
+          <h3 className="text-title-3-semibold text-text-primary">No Banners Found</h3>
+          <p className="mx-auto mt-1 max-w-xs text-body-2-regular text-text-tertiary">
             Upload banners to highlight promotions, coupons or page links.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {banners.map((banner) => (
             <div
               key={banner.id}
-              className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col group"
+              className="flex flex-col overflow-hidden rounded-3xl border border-border-button-default bg-background-primary-default shadow-xs transition-shadow hover:shadow-md"
             >
-              <div className="h-48 bg-slate-100 relative overflow-hidden flex items-center justify-center border-b border-slate-100">
+              <div className="relative flex h-48 items-center justify-center overflow-hidden border-b border-separator-border bg-background-secondary-default">
                 <img
                   src={banner.image_url}
                   alt={banner.title || 'Banner'}
-                  className={`w-full h-full object-cover transition-all duration-300 ${
-                    banner.is_visible ? 'opacity-100' : 'opacity-40 blur-[1px]'
-                  }`}
+                  className={cx(
+                    'size-full object-cover transition-all duration-300',
+                    !banner.is_visible && 'opacity-40 blur-[1px]',
+                  )}
                 />
-                <span
-                  className={`absolute top-4 left-4 text-[10px] font-bold px-2.5 py-1 rounded-full backdrop-blur-xs text-white ${
-                    banner.is_visible ? 'bg-emerald-600/80 border border-emerald-500/20' : 'bg-slate-700/80 border border-slate-600/20'
-                  }`}
+                <Chip
+                  variant="caption"
+                  color={banner.is_visible ? 'lime' : 'neutral'}
+                  className="absolute start-4 top-4"
                 >
                   {banner.is_visible ? 'Active' : 'Disabled'}
-                </span>
+                </Chip>
                 {/* Coupon badge */}
                 {banner.coupon_code && (
-                  <span className="absolute top-4 right-4 text-[10px] font-black px-2.5 py-1 rounded-full bg-amber-500/90 text-white border border-amber-400/20 backdrop-blur-xs">
+                  <Chip variant="caption" color="orange" className="absolute end-4 top-4">
                     🏷️ {banner.coupon_code}
-                  </span>
+                  </Chip>
                 )}
               </div>
 
-              <div className="p-4 flex flex-col gap-2 bg-white">
+              <div className="flex flex-col gap-2 bg-background-primary-default p-4">
                 {/* Title + meta */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <h4 className="font-bold text-slate-800 truncate text-sm">
+                    <h4 className="truncate text-body-medium text-text-primary">
                       {banner.title || 'Banner Image'}
                     </h4>
-                    <p className="text-[10px] text-slate-400 font-semibold mt-0.5">
+                    <p className="mt-0.5 text-caption-1-regular text-text-tertiary">
                       Added {new Date(banner.created_at).toLocaleDateString()}
                     </p>
                   </div>
-                  <div className="flex gap-1.5 flex-shrink-0">
-                    <button
+                  <div className="flex shrink-0 gap-1.5">
+                    <IconButton
+                      icon={RiPencilLine}
+                      size="small"
+                      aria-label="Edit banner"
                       onClick={() => openEditModal(banner)}
-                      className="p-2 border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors text-slate-500 hover:text-primary-600"
-                      title="Edit Banner"
-                    >
-                      <Edit2 className="h-4 w-4" />
-                    </button>
-                    <button
+                    />
+                    <IconButton
+                      icon={banner.is_visible ? RiEyeOffLine : RiEyeLine}
+                      size="small"
+                      aria-label={banner.is_visible ? 'Disable banner' : 'Enable banner'}
                       onClick={() => toggleVisibility(banner.id, banner.is_visible)}
-                      className={`p-2 border border-slate-200 rounded-xl transition-all hover:bg-slate-50 ${
-                        banner.is_visible ? 'text-slate-500 hover:text-amber-500' : 'text-slate-400 hover:text-primary-600'
-                      }`}
-                      title={banner.is_visible ? 'Disable Banner' : 'Enable Banner'}
-                    >
-                      {banner.is_visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                    <button
+                    />
+                    <IconButton
+                      icon={RiDeleteBin6Line}
+                      size="small"
+                      aria-label="Delete banner"
                       onClick={() => triggerDelete(banner)}
-                      className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-100 rounded-xl transition-colors"
-                      title="Delete Banner"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                      className="text-text-error-primary"
+                    />
                   </div>
                 </div>
 
                 {/* Coupon + Redirect info */}
-                <div className="flex flex-wrap gap-2 mt-1">
+                <div className="mt-1 flex flex-wrap gap-2">
                   {banner.coupon_code && (
-                    <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
-                      <Tag className="h-3 w-3 text-amber-600" />
-                      <span className="text-[10px] font-black text-amber-700">{banner.coupon_code}</span>
-                    </div>
+                    <Chip variant="caption" color="orange" className="max-w-full gap-1">
+                      <RiPriceTag3Line className="size-3 shrink-0" aria-hidden />
+                      <span className="truncate">{banner.coupon_code}</span>
+                    </Chip>
                   )}
                   {banner.redirect_url && (
-                    <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 max-w-full overflow-hidden">
-                      <Link className="h-3 w-3 text-blue-600 flex-shrink-0" />
-                      <span className="text-[10px] font-semibold text-blue-700 truncate">{banner.redirect_url}</span>
-                    </div>
+                    <Chip variant="caption" color="blue" className="max-w-full gap-1">
+                      <RiLink className="size-3 shrink-0" aria-hidden />
+                      <span className="truncate">{banner.redirect_url}</span>
+                    </Chip>
                   )}
                   {!banner.coupon_code && !banner.redirect_url && (
-                    <span className="text-[10px] text-slate-300 italic">No coupon or redirect set</span>
+                    <span className="text-caption-1-regular italic text-text-tertiary">No coupon or redirect set</span>
                   )}
                 </div>
               </div>
@@ -430,158 +444,110 @@ export const Banners: React.FC = () => {
 
       {/* Upload/Edit Modal */}
       <Modal isOpen={isFormOpen} onClose={() => setIsFormOpen(false)} title={currentBanner ? 'Edit Banner' : 'Upload Banner'}>
-        <form onSubmit={handleFormSubmit} className="space-y-5">
+        <form onSubmit={handleFormSubmit} className="flex flex-col gap-5">
           {/* Size Guide */}
-          <div className="p-4 bg-[#FDF0E6] dark:bg-[#2A1307] rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-black text-[#8C471E] dark:text-[#E69D62] uppercase tracking-wide">
+          <div className="flex flex-col gap-1.5 rounded-2xl border border-border-button-default bg-background-secondary-default p-4">
+            <div className="flex items-center gap-2 text-body-2-semibold uppercase tracking-wide text-text-secondary">
               <span>📐 Recommended Banner Size:</span>
             </div>
-            <p className="text-xs text-[#542E16] dark:text-[#E8C8AE] font-bold leading-relaxed">
+            <p className="text-body-2-regular text-text-secondary">
               • <strong>1920 × 1080 px</strong> or <strong>1600 × 900 px</strong> (16:9 Aspect Ratio)
             </p>
           </div>
 
           {/* Title */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">
-              Banner Title (optional)
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Monsoon Special Offer"
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
-            />
-          </div>
+          <Input
+            label="Banner Title (optional)"
+            value={title}
+            onChange={setTitle}
+            placeholder="e.g. Monsoon Special Offer"
+          />
 
           {/* Image Upload */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-              Banner Image File * (1920 × 1080 px recommended)
-            </label>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <label className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 hover:bg-slate-50 border border-slate-300 dark:border-slate-800 rounded-xl cursor-pointer text-xs font-bold text-slate-800 dark:text-white transition-colors">
-                  <Upload className="h-4 w-4 text-[#8C471E] dark:text-[#E69D62]" />
-                  <span>{uploadingFile ? 'Uploading & Compressing...' : 'Upload & Compress Image'}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={handleFileUpload}
-                    className="hidden"
-                    disabled={uploadingFile}
-                  />
-                </label>
-                {uploadingFile && <Spinner size="small" />}
-              </div>
-
-              {uploadProgress !== null && (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-slate-550">
-                    <span>Compressing & uploading</span>
-                    <span>{uploadProgress}%</span>
-                  </div>
-                  <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-primary-600 h-full rounded-full transition-all duration-300"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {imageUrl && (
-                <div className="relative h-32 w-full rounded-xl overflow-hidden bg-slate-50 border border-slate-200 flex items-center justify-center">
-                  <img src={imageUrl} alt="Banner Preview" className="h-full w-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setImageUrl('')}
-                    className="absolute top-2 right-2 bg-slate-900/60 backdrop-blur-xs text-white text-[10px] font-bold px-2 py-1 rounded-lg hover:bg-slate-900 transition-colors"
-                  >
-                    Delete Image
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Coupon Code */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">
-              🏷️ Coupon Code (optional)
-            </label>
-            <input
-              type="text"
-              value={couponCode}
-              onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-              placeholder="e.g. WASH20, MONSOON50"
-              maxLength={20}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all uppercase placeholder:uppercase placeholder:font-sans"
+          <div className="flex flex-col gap-3">
+            <p className="text-body-medium text-text-primary">Banner Image File * (1920 × 1080 px recommended)</p>
+            <FileUpload
+              allowedExtensions={UPLOAD_EXTENSIONS}
+              maxBytes={50 * 1024 * 1024}
+              onUploadComplete={handleFileUpload}
             />
-            <p className="text-[10px] text-slate-400 mt-1">Will be shown on the banner card on client screen.</p>
-          </div>
+            {uploadingFile && <Spinner size="small" />}
 
-          {/* Redirect Page */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-2">
-              🔗 On-Click Redirect Page (optional)
-            </label>
-            <select
-              value={redirectPage}
-              onChange={(e) => setRedirectPage(e.target.value)}
-              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
-            >
-              {CLIENT_PAGES.map((page) => (
-                <option key={page.value} value={page.value}>
-                  {page.label} {page.value !== '__custom__' ? `(${page.value})` : ''}
-                </option>
-              ))}
-            </select>
-            {redirectPage === '__custom__' && (
-              <div className="mt-2 flex items-center gap-2">
-                <ExternalLink className="h-4 w-4 text-slate-400 flex-shrink-0" />
-                <input
-                  type="text"
-                  value={customUrl}
-                  onChange={(e) => setCustomUrl(e.target.value)}
-                  placeholder="https://example.com or /custom-path"
-                  className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-sm"
+            {uploadProgress !== null && (
+              <ProgressBar label="Compressing & uploading" value={uploadProgress} size="sm" />
+            )}
+
+            {imageUrl && (
+              <div className="relative flex h-32 w-full items-center justify-center overflow-hidden rounded-2lg border border-border-button-default bg-background-secondary-default">
+                <img src={imageUrl} alt="Banner Preview" className="size-full object-cover" />
+                <IconButton
+                  icon={RiCloseLine}
+                  size="small"
+                  aria-label="Delete image"
+                  onClick={() => setImageUrl('')}
+                  className="absolute end-2 top-2 bg-background-primary-default"
                 />
               </div>
             )}
-            <p className="text-[10px] text-slate-400 mt-1">Clicking the banner will navigate to this page.</p>
+          </div>
+
+          {/* Coupon Code */}
+          <div className="flex flex-col gap-1">
+            <Input
+              label="🏷️ Coupon Code (optional)"
+              value={couponCode}
+              onChange={(value) => setCouponCode(value.toUpperCase())}
+              placeholder="e.g. WASH20, MONSOON50"
+              maxLength={20}
+              inputClassName="font-mono uppercase"
+            />
+            <p className="text-caption-1-regular text-text-tertiary">Will be shown on the banner card on client screen.</p>
+          </div>
+
+          {/* Redirect Page */}
+          <div className="flex flex-col gap-2">
+            <Select
+              label="🔗 On-Click Redirect Page (optional)"
+              selectedKey={redirectPage}
+              onSelectionChange={(key) => setRedirectPage(String(key ?? '/'))}
+              className="w-full"
+              triggerClassName="w-full"
+            >
+              {CLIENT_PAGES.map((page) => (
+                <SelectItem
+                  id={page.value}
+                  key={page.value}
+                  textValue={`${page.label} ${page.value !== '__custom__' ? `(${page.value})` : ''}`}
+                >
+                  {page.label} {page.value !== '__custom__' ? `(${page.value})` : ''}
+                </SelectItem>
+              ))}
+            </Select>
+            {redirectPage === '__custom__' && (
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="Custom redirect URL"
+                  leadingIcon={RiLink}
+                  value={customUrl}
+                  onChange={setCustomUrl}
+                  placeholder="https://example.com or /custom-path"
+                  className="flex-1"
+                />
+              </div>
+            )}
+            <p className="text-caption-1-regular text-text-tertiary">Clicking the banner will navigate to this page.</p>
           </div>
 
           {/* Visibility */}
-          <div className="flex items-center gap-2.5">
-            <input
-              type="checkbox"
-              id="isVisible"
-              checked={isVisible}
-              onChange={(e) => setIsVisible(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
-            />
-            <label htmlFor="isVisible" className="text-sm font-semibold text-slate-700 select-none">
-              Publish immediately (Active on client screen)
-            </label>
-          </div>
+          <Switch isSelected={isVisible} onChange={setIsVisible}>
+            Publish immediately (Active on client screen)
+          </Switch>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setIsFormOpen(false)}
-              className="px-5 py-2.5 text-sm font-semibold text-slate-600 hover:text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || uploadingFile}
-              className="px-5 py-2.5 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 active:scale-[0.98] rounded-xl transition-all shadow-md shadow-primary-600/10 flex items-center gap-1.5"
-            >
+          <div className="flex justify-end gap-3 border-t border-separator-border pt-3">
+            <Button variant="secondary" onClick={() => setIsFormOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={submitting || uploadingFile}>
               {submitting ? 'Saving...' : 'Save Banner'}
-            </button>
+            </Button>
           </div>
         </form>
       </Modal>

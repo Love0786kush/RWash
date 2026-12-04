@@ -62,7 +62,7 @@ export function useDashboard() {
         // Total bookings
         supabase
           .from('bookings')
-          .select('id, final_amount, status', { count: 'exact' }),
+          .select('id, status, payment_amount, price_breakdown, created_at', { count: 'exact' }),
 
         // Today's bookings
         supabase
@@ -79,7 +79,7 @@ export function useDashboard() {
         // Completed bookings
         supabase
           .from('bookings')
-          .select('id, final_amount', { count: 'exact' })
+          .select('id, payment_amount, price_breakdown', { count: 'exact' })
           .eq('status', 'Completed'),
 
         // Total customers
@@ -128,16 +128,17 @@ export function useDashboard() {
       const completedBookings =
         bookingsCompleted.status === 'fulfilled' ? bookingsCompleted.value.count ?? 0 : 0
 
-      // Revenue from completed bookings
+      // Revenue lives on bookings as payment_amount / price_breakdown.total.
+      const amountOf = (b: any) => Number(b.payment_amount ?? b.price_breakdown?.total ?? 0) || 0
       const totalRevenue = completedData.reduce(
-        (sum: number, b: any) => sum + (Number(b.final_amount) || 0),
+        (sum: number, b: any) => sum + amountOf(b),
         0
       )
 
       // Month revenue — filter from allBookings completed this month
       const monthRevenue = allBookingsData
         .filter((b: any) => b.status === 'Completed' && new Date(b.created_at) >= monthStart)
-        .reduce((sum: number, b: any) => sum + (Number(b.final_amount) || 0), 0)
+        .reduce((sum: number, b: any) => sum + amountOf(b), 0)
 
       const totalCustomers =
         customersAll.status === 'fulfilled' ? customersAll.value.count ?? 0 : 0

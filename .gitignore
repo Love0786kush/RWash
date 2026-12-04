@@ -38,3 +38,9 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# local tool dirs
+.opencode/
+.claude/
+.agents/
+RWash_FCM_Setup_Guide.pdf

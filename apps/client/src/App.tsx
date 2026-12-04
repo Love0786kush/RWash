@@ -88,7 +88,7 @@ const ClientLayout: React.FC<LayoutProps> = ({ children }) => {
   }
 
   return (
-    <div className="flex h-screen bg-[#FFF8F0] dark:bg-[#120702] text-[#3D1E0B] dark:text-[#FFF5EB] overflow-hidden font-sans transition-colors duration-300">
+    <div className="flex h-dvh bg-[#FFF8F0] dark:bg-[#120702] text-[#3D1E0B] dark:text-[#FFF5EB] overflow-hidden font-sans transition-colors duration-300">
       <ClientSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex flex-col flex-1 overflow-hidden">
         <ClientHeader onMenuClick={() => setSidebarOpen(true)} />
@@ -109,9 +109,6 @@ const AppContent: React.FC = () => {
   const location = useLocation()
   const [showSplash, setShowSplash] = useState(true)
   const [progress, setProgress] = useState(0)
-  const [isDarkTheme, setIsDarkTheme] = useState(() => {
-    return localStorage.getItem('theme') === 'dark'
-  })
 
   // Auto-redirect authenticated user based on database verification
   useEffect(() => {
@@ -127,42 +124,38 @@ const AppContent: React.FC = () => {
   }, [user, isProfileComplete, location.pathname, navigate])
 
   useEffect(() => {
-    // Ensure initial theme defaults match localStorage
-    const savedTheme = localStorage.getItem('theme') || 'light'
-    const darkActive = savedTheme === 'dark'
-    setIsDarkTheme(darkActive)
-    if (darkActive) {
-      document.documentElement.classList.add('dark')
-    } else {
-      document.documentElement.classList.remove('dark')
-    }
+    // Dark mode removed — always use the website's light palette.
+    localStorage.removeItem('theme')
+    document.documentElement.classList.remove('dark')
 
     // 1. Settings, Title & Favicon Logo Sync
     const loadSettings = async () => {
       try {
         const { data } = await supabase
-          .from('settings')
+          .from('public_settings')
           .select('business_name, logo_url, social_links')
           .eq('id', 1)
           .single()
         
+        const themeConfig = data?.social_links?.theme_config
+        const themeColor = data?.social_links?.theme_color
+        if (themeConfig) applyTheme(themeConfig)
+        else if (themeColor) applyTheme(themeColor)
+        else applyTheme('Brown')
+
         if (data) {
-          if (data.social_links?.theme_config) {
-            applyTheme(data.social_links.theme_config)
-          } else if (data.social_links?.theme_color) {
-            applyTheme(data.social_links.theme_color)
-          }
           if (data.business_name) {
-            document.title = `${data.business_name} – Doorstep Detailing`
+            document.title = `${data.business_name} â€“ Doorstep Detailing`
           }
-          if (data.logo_url) {
+          const faviconUrl = data.social_links?.favicon_url || data.logo_url
+          if (faviconUrl) {
             let faviconLink = document.querySelector("link[rel*='icon']") as HTMLLinkElement
             if (!faviconLink) {
               faviconLink = document.createElement('link')
               faviconLink.rel = 'icon'
               document.head.appendChild(faviconLink)
             }
-            faviconLink.href = data.logo_url
+            faviconLink.href = faviconUrl
           }
         }
       } catch (err) {
@@ -185,16 +178,33 @@ const AppContent: React.FC = () => {
               applyTheme(payload.new.social_links.theme_color)
             }
             if (payload.new.business_name) {
-              document.title = `${payload.new.business_name} – Doorstep Detailing`
+              document.title = `${payload.new.business_name} â€“ Doorstep Detailing`
             }
-            if (payload.new.logo_url) {
+            const faviconUrl = payload.new.social_links?.favicon_url || payload.new.logo_url
+            if (faviconUrl) {
               let faviconLink = document.querySelector("link[rel*='icon']") as HTMLLinkElement
-              if (faviconLink) faviconLink.href = payload.new.logo_url
+              if (!faviconLink) {
+                faviconLink = document.createElement('link')
+                faviconLink.rel = 'icon'
+                document.head.appendChild(faviconLink)
+              }
+              faviconLink.href = faviconUrl
             }
           }
         }
       )
       .subscribe()
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'rwash_theme_config' && e.newValue) {
+        try { applyTheme(JSON.parse(e.newValue), false) } catch { /* ignore invalid cache */ }
+      }
+      if (e.key === 'theme') {
+        localStorage.removeItem('theme')
+        document.documentElement.classList.remove('dark')
+      }
+    }
+    window.addEventListener('storage', onStorage)
 
     // 2. 0 to 100% Progress simulation
     const interval = setInterval(() => {
@@ -211,37 +221,69 @@ const AppContent: React.FC = () => {
     return () => {
       clearInterval(interval)
       supabase.removeChannel(channel)
+      window.removeEventListener('storage', onStorage)
     }
   }, [])
 
   if (loading || showSplash) {
     return (
-      <div 
-        className={`fixed inset-0 z-50 flex flex-col items-center justify-center font-sans transition-colors duration-300 ${
-          isDarkTheme ? 'bg-[#140903] text-[#FAF6F0]' : 'bg-[#FAF6F0] text-[#221105]'
-        }`}
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-5 overflow-hidden font-sans transition-colors duration-300"
+        style={{ backgroundColor: 'var(--theme-bg, #FFF8F0)', color: 'var(--theme-text, #3D1E0B)' }}
       >
-        <div className="z-10 flex flex-col items-center gap-6">
-          <div className="w-18 h-18 rounded-full bg-primary-600 flex items-center justify-center shadow-2xl shadow-red-500/25">
-            <Car className="h-9 w-9 text-white stroke-[2]" />
+        <div
+          className="absolute top-1/4 left-1/4 h-72 w-72 rounded-full blur-3xl opacity-20 animate-pulse"
+          style={{ backgroundColor: 'var(--theme-p, #8C471E)' }}
+        />
+        <div
+          className="absolute bottom-1/4 right-1/4 h-64 w-64 rounded-full blur-3xl opacity-10"
+          style={{ backgroundColor: 'var(--theme-accent, #A65D2E)' }}
+        />
+        <div
+          className="relative w-full max-w-sm rounded-3xl border p-8 text-center shadow-2xl animate-fade-in"
+          style={{
+            backgroundColor: 'var(--theme-card, #FFFFFF)',
+            borderColor: 'var(--theme-border, #E6CBB2)',
+          }}
+        >
+          <div className="relative mx-auto h-24 w-24">
+            <div
+              className="absolute inset-0 rounded-full blur-xl opacity-30 animate-pulse"
+              style={{ backgroundColor: 'var(--theme-p, #8C471E)' }}
+            />
+            <div
+              className="absolute inset-1 rounded-full border-4 border-t-transparent animate-spin"
+              style={{ borderColor: 'var(--theme-p, #8C471E)', borderTopColor: 'transparent' }}
+            />
+            <div
+              className="absolute inset-0 flex items-center justify-center rounded-2xl shadow-lg"
+              style={{ backgroundColor: 'var(--theme-btn, #8C471E)', color: 'var(--theme-btn-text, #FFFFFF)' }}
+            >
+              <Car className="h-10 w-10" strokeWidth={2.2} />
+            </div>
           </div>
-          <div className="flex flex-col items-center gap-1">
-            <span className="text-3xl font-black tracking-tight uppercase">RWash</span>
-            <span className="text-[10px] text-red-500 font-extrabold uppercase tracking-[0.25em]">Detailing Redefined</span>
-          </div>
-        </div>
-
-        {/* Progress bar container */}
-        <div className="absolute bottom-16 flex flex-col items-center gap-3">
-          <div className="w-56 h-1 bg-slate-300/40 dark:bg-white/10 rounded-full overflow-hidden">
-            <div 
-              className="h-full bg-primary-600 transition-all duration-75 rounded-full" 
-              style={{ width: `${progress}%` }} 
+          <h1 className="mt-6 font-display text-2xl font-black uppercase tracking-tight">RWash</h1>
+          <p
+            className="mt-1 text-[9px] font-black uppercase tracking-[0.28em]"
+            style={{ color: 'var(--theme-text2, #542E16)' }}
+          >
+            Detailing Redefined
+          </p>
+          <div
+            className="mt-6 h-1.5 w-full overflow-hidden rounded-full"
+            style={{ backgroundColor: 'color-mix(in srgb, var(--theme-p, #8C471E) 14%, transparent)' }}
+          >
+            <div
+              className="h-full rounded-full transition-all duration-75"
+              style={{ width: `${progress}%`, backgroundColor: 'var(--theme-p, #8C471E)' }}
             />
           </div>
-          <span className="text-[11px] font-black tracking-[0.2em] uppercase">
-            {progress}% Loading
-          </span>
+          <p
+            className="mt-4 text-xs font-bold uppercase tracking-wider"
+            style={{ color: 'var(--theme-text2, #542E16)' }}
+          >
+            Loading your experience… {progress}%
+          </p>
         </div>
       </div>
     )

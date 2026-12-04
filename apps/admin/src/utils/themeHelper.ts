@@ -1,4 +1,4 @@
-// Comprehensive Dynamic Theme & Appearance Engine for RWash Admin
+﻿// Comprehensive Dynamic Theme & Appearance Engine for RWash Admin
 // Supports:
 // 1. Dynamic Colors for Every Element (Primary, Canvas BG, Card Surface, Border, Text Primary, Text Secondary, Accent/Button, Header, Sidebar)
 // 2. Dynamic Typography (Heading Font, Body Font, Font Scaling, Font Weight, Letter Spacing)
@@ -14,6 +14,7 @@ export interface ThemeColors {
   textSecondary: string; // Subtitles, captions, descriptions
   accent: string;        // Accent highlights, badges
   btn: string;           // Primary CTA button background
+  btnText?: string;      // Text on primary CTA buttons
   headerBg?: string;     // Header / navbar background
   sidebarBg?: string;    // Sidebar background
 }
@@ -82,6 +83,37 @@ export const DEFAULT_CARD_STYLE: CardStyleConfig = {
 }
 
 export const THEME_PRESETS: Record<string, ThemeConfig> = {
+  SkyBlue: {
+    presetName: 'Sky Blue',
+    light: {
+      primary: '#2196F3',
+      bg: '#E3F2FD',
+      card: '#FFFFFF',
+      border: '#90CAF9',
+      textPrimary: '#0D47A1',
+      textSecondary: '#1565C0',
+      accent: '#64B5F6',
+      btn: '#2196F3',
+      btnText: readableOn('#2196F3'),
+      headerBg: '#FFFFFF',
+      sidebarBg: '#E3F2FD',
+    },
+    dark: {
+      primary: '#90CAF9',
+      bg: '#0D47A1',
+      card: '#1565C0',
+      border: '#1976D2',
+      textPrimary: '#E3F2FD',
+      textSecondary: '#BBDEFB',
+      accent: '#64B5F6',
+      btn: '#2196F3',
+      btnText: readableOn('#2196F3'),
+      headerBg: '#1565C0',
+      sidebarBg: '#0D47A1',
+    },
+    typography: { ...DEFAULT_TYPOGRAPHY },
+    cardStyle: { ...DEFAULT_CARD_STYLE },
+  },
   Brown: {
     presetName: 'Luxury Bronze',
     light: {
@@ -93,6 +125,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#542E16',
       accent: '#A65D2E',
       btn: '#8C471E',
+      btnText: readableOn('#8C471E'),
       headerBg: '#FFFFFF',
       sidebarBg: '#FFF8F0',
     },
@@ -105,6 +138,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#E8C8AE',
       accent: '#E69D62',
       btn: '#A65D2E',
+      btnText: readableOn('#A65D2E'),
       headerBg: '#210E04',
       sidebarBg: '#120702',
     },
@@ -122,6 +156,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#1E3A8A',
       accent: '#3B82F6',
       btn: '#1D4ED8',
+      btnText: readableOn('#1D4ED8'),
       headerBg: '#FFFFFF',
       sidebarBg: '#F0F6FF',
     },
@@ -134,6 +169,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#94A3B8',
       accent: '#38BDF8',
       btn: '#2563EB',
+      btnText: readableOn('#2563EB'),
       headerBg: '#131B2E',
       sidebarBg: '#0A0F1D',
     },
@@ -151,6 +187,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#065F46',
       accent: '#10B981',
       btn: '#047857',
+      btnText: readableOn('#047857'),
       headerBg: '#FFFFFF',
       sidebarBg: '#F0FDF4',
     },
@@ -163,6 +200,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#A7F3D0',
       accent: '#34D399',
       btn: '#059669',
+      btnText: readableOn('#059669'),
       headerBg: '#082619',
       sidebarBg: '#02180F',
     },
@@ -180,6 +218,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#881337',
       accent: '#F43F5E',
       btn: '#BE123C',
+      btnText: readableOn('#BE123C'),
       headerBg: '#FFFFFF',
       sidebarBg: '#FFF1F2',
     },
@@ -192,6 +231,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#FDA4AF',
       accent: '#FB7185',
       btn: '#E11D48',
+      btnText: readableOn('#E11D48'),
       headerBg: '#290610',
       sidebarBg: '#170308',
     },
@@ -209,6 +249,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#581C87',
       accent: '#8B5CF6',
       btn: '#7C3AED',
+      btnText: readableOn('#7C3AED'),
       headerBg: '#FFFFFF',
       sidebarBg: '#FAF5FF',
     },
@@ -221,6 +262,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#D8B4FE',
       accent: '#C084FC',
       btn: '#8B5CF6',
+      btnText: readableOn('#8B5CF6'),
       headerBg: '#1F0B3D',
       sidebarBg: '#100521',
     },
@@ -238,6 +280,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#7C2D12',
       accent: '#F97316',
       btn: '#EA580C',
+      btnText: readableOn('#EA580C'),
       headerBg: '#FFFFFF',
       sidebarBg: '#FFF7ED',
     },
@@ -250,6 +293,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#FDBA74',
       accent: '#FB923C',
       btn: '#EA580C',
+      btnText: readableOn('#EA580C'),
       headerBg: '#2E1105',
       sidebarBg: '#180802',
     },
@@ -267,6 +311,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#334155',
       accent: '#475569',
       btn: '#1E293B',
+      btnText: readableOn('#1E293B'),
       headerBg: '#FFFFFF',
       sidebarBg: '#F8FAFC',
     },
@@ -279,6 +324,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#CBD5E1',
       accent: '#94A3B8',
       btn: '#334155',
+      btnText: readableOn('#334155'),
       headerBg: '#151D2C',
       sidebarBg: '#0B0F19',
     },
@@ -296,6 +342,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#115E59',
       accent: '#14B8A6',
       btn: '#0D9488',
+      btnText: readableOn('#0D9488'),
       headerBg: '#FFFFFF',
       sidebarBg: '#F0FDFA',
     },
@@ -308,6 +355,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#99F6E4',
       accent: '#2DD4BF',
       btn: '#0D9488',
+      btnText: readableOn('#0D9488'),
       headerBg: '#092422',
       sidebarBg: '#041716',
     },
@@ -325,6 +373,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#7A323E',
       accent: '#D47B8B',
       btn: '#BE5B6C',
+      btnText: readableOn('#BE5B6C'),
       headerBg: '#FFFFFF',
       sidebarBg: '#FFF8F9',
     },
@@ -337,6 +386,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
       textSecondary: '#F0C2C9',
       accent: '#E598A5',
       btn: '#C7697A',
+      btnText: readableOn('#C7697A'),
       headerBg: '#2A1318',
       sidebarBg: '#1A0B0E',
     },
@@ -345,7 +395,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
   },
 }
 
-// ─── Color Utilities ───
+// â”€â”€â”€ Color Utilities â”€â”€â”€
 
 function hexToRgb(hex: string): [number, number, number] {
   let c = (hex || '').replace('#', '')
@@ -366,7 +416,18 @@ export function mix(hex1: string, hex2: string, weight: number): string {
   return rgbToHex(r1 * (1 - w) + r2 * w, g1 * (1 - w) + g2 * w, b1 * (1 - w) + b2 * w)
 }
 
-export function generateShades(primaryHex: string, bgLightHex = '#FFF8F0', bgDarkHex = '#120702') {
+/** WCAG-ish readable foreground for a solid brand fill. */
+function readableOn(hex: string): string {
+  const [r, g, b] = hexToRgb(hex)
+  const linear = [r, g, b].map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  })
+  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  return luminance > 0.45 ? '#1A0C04' : '#FFFFFF'
+}
+
+export function generateShades(primaryHex: string, bgLightHex = '#E3F2FD', bgDarkHex = '#0D47A1') {
   return {
     '50': mix(primaryHex, bgLightHex, 0.9),
     '100': mix(primaryHex, bgLightHex, 0.8),
@@ -386,7 +447,7 @@ export function generateShades(primaryHex: string, bgLightHex = '#FFF8F0', bgDar
   }
 }
 
-// ─── Build Custom Theme Configuration ───
+// â”€â”€â”€ Build Custom Theme Configuration â”€â”€â”€
 export function buildCustomConfig(
   lightPartial: Partial<ThemeColors> | string,
   bgLightOrDarkPartial?: Partial<ThemeColors> | string,
@@ -400,7 +461,7 @@ export function buildCustomConfig(
 
   if (typeof lightPartial === 'string') {
     const lp = lightPartial
-    const lb = (bgLightOrDarkPartial as string) || '#FFF8F0'
+    const lb = (bgLightOrDarkPartial as string) || '#E3F2FD'
     const dp = dpHex || '#E69D62'
     const db = dbHex || '#120702'
 
@@ -413,6 +474,7 @@ export function buildCustomConfig(
       textSecondary: mix(lp, '#000000', 0.32),
       accent: mix(lp, '#FFFFFF', 0.12),
       btn: lp,
+      btnText: readableOn(lp),
       headerBg: '#FFFFFF',
       sidebarBg: lb,
     }
@@ -425,14 +487,15 @@ export function buildCustomConfig(
       textSecondary: mix(dp, '#FFFFFF', 0.45),
       accent: dp,
       btn: dp,
+      btnText: readableOn(dp),
       headerBg: mix(db, '#FFFFFF', 0.07),
       sidebarBg: db,
     }
   } else {
     const l = lightPartial as Partial<ThemeColors>
     const d = (bgLightOrDarkPartial as Partial<ThemeColors>) || {}
-    const lp = l.primary || '#8C471E'
-    const lb = l.bg || '#FFF8F0'
+    const lp = l.primary || '#2196F3'
+    const lb = l.bg || '#E3F2FD'
     const dp = d.primary || '#E69D62'
     const db = d.bg || '#120702'
 
@@ -472,7 +535,7 @@ export function buildCustomConfig(
   }
 }
 
-// ─── Dynamic Font Loader ───
+// â”€â”€â”€ Dynamic Font Loader â”€â”€â”€
 export function loadGoogleFonts(headingFont: string, bodyFont: string) {
   if (typeof document === 'undefined') return
   const fonts = Array.from(new Set([headingFont, bodyFont])).filter(Boolean)
@@ -493,15 +556,15 @@ export function loadGoogleFonts(headingFont: string, bodyFont: string) {
   }
 }
 
-// ─── Main Theme Applicator ───
-export const applyTheme = (themeInput: string | ThemeConfig | any) => {
+// â”€â”€â”€ Main Theme Applicator â”€â”€â”€
+export const applyTheme = (themeInput: string | ThemeConfig | any, persist = true) => {
   if (typeof document === 'undefined') return
-  if (!themeInput) themeInput = 'Brown'
+  if (!themeInput) themeInput = 'SkyBlue'
 
   let config: ThemeConfig
 
   if (typeof themeInput === 'string') {
-    config = THEME_PRESETS[themeInput] || THEME_PRESETS.Brown
+    config = THEME_PRESETS[themeInput] || THEME_PRESETS.SkyBlue
   } else if (themeInput.light && themeInput.dark) {
     config = themeInput
   } else if (themeInput.theme_config) {
@@ -509,7 +572,7 @@ export const applyTheme = (themeInput: string | ThemeConfig | any) => {
   } else if (themeInput.theme_color && THEME_PRESETS[themeInput.theme_color]) {
     config = THEME_PRESETS[themeInput.theme_color]
   } else {
-    config = THEME_PRESETS.Brown
+    config = THEME_PRESETS.SkyBlue
   }
 
   const root = document.documentElement
@@ -521,10 +584,13 @@ export const applyTheme = (themeInput: string | ThemeConfig | any) => {
   // 1. Load Dynamic Google Fonts
   loadGoogleFonts(typo.headingFont, typo.bodyFont)
 
-  // 2. Cache theme config for zero-flash boot
-  try {
-    localStorage.setItem('rwash_theme_config', JSON.stringify(config))
-  } catch { /* ignore */ }
+  // 2. Cache only saved themes for zero-flash boot. Live previews must not
+  //     survive a reload or leak into another tab.
+  if (persist) {
+    try {
+      localStorage.setItem('rwash_theme_config', JSON.stringify(config))
+    } catch { /* ignore */ }
+  }
 
   // 3. Set Color CSS Variables
   root.style.setProperty('--theme-p', L.primary)
@@ -535,8 +601,10 @@ export const applyTheme = (themeInput: string | ThemeConfig | any) => {
   root.style.setProperty('--theme-text2', L.textSecondary)
   root.style.setProperty('--theme-accent', L.accent)
   root.style.setProperty('--theme-btn', L.btn)
+  root.style.setProperty('--theme-btn-text', L.btnText || readableOn(L.btn || L.primary))
   root.style.setProperty('--theme-header-bg', L.headerBg || L.card)
   root.style.setProperty('--theme-sidebar-bg', L.sidebarBg || L.bg)
+  root.style.setProperty('--theme-on-primary', L.btnText || readableOn(L.btn || L.primary))
 
   root.style.setProperty('--theme-dp', D.primary)
   root.style.setProperty('--theme-dbg', D.bg)
@@ -548,6 +616,7 @@ export const applyTheme = (themeInput: string | ThemeConfig | any) => {
   root.style.setProperty('--theme-dbtn', D.btn)
   root.style.setProperty('--theme-dheader-bg', D.headerBg || D.card)
   root.style.setProperty('--theme-dsidebar-bg', D.sidebarBg || D.bg)
+  root.style.setProperty('--theme-don-primary', readableOn(D.btn || D.primary))
 
   // Legacy variables for backward compat
   root.style.setProperty('--bg-light', L.bg)
@@ -657,8 +726,9 @@ export const applyTheme = (themeInput: string | ThemeConfig | any) => {
   css += `html.dark [class*="bg-[#210E04]"], html.dark [class*="bg-[#131B2E]"], html.dark [class*="bg-[#082619]"], html.dark [class*="bg-[#290610]"], html.dark [class*="bg-[#1F0B3D]"], html.dark [class*="bg-[#2E1105]"], html.dark [class*="bg-[#151D2C]"] { background-color: ${dcard} !important; }\n`
 
   // Buttons & accents
-  css += `[class*="bg-[#8C471E]"], [class*="bg-[#A65D2E]"], [class*="bg-[#BE123C]"], [class*="bg-[#1D4ED8]"], [class*="bg-[#047857]"], [class*="bg-[#7C3AED]"], [class*="bg-[#EA580C]"] { background-color: ${p} !important; border-color: ${p} !important; color: #fff !important; }\n`
-  css += `[class*="text-[#8C471E]"], [class*="text-[#BE123C]"], [class*="text-[#1D4ED8]"], [class*="text-[#047857]"], [class*="text-[#7C3AED]"], [class*="text-[#EA580C]"] { color: ${p} !important; }\n`
+  css += `[class*="bg-[#8C471E]"], [class*="bg-[#A65D2E]"], [class*="bg-[#BE123C]"], [class*="bg-[#1D4ED8]"], [class*="bg-[#047857]"], [class*="bg-[#7C3AED]"], [class*="bg-[#EA580C]"] { background-color: ${p} !important; border-color: ${p} !important; color: var(--theme-on-primary, #fff) !important; }\n`
+  css += `html.dark [class*="bg-[#8C471E]"], html.dark [class*="bg-[#A65D2E]"], html.dark [class*="bg-[#BE123C]"], html.dark [class*="bg-[#1D4ED8]"], html.dark [class*="bg-[#047857]"], html.dark [class*="bg-[#7C3AED]"], html.dark [class*="bg-[#EA580C]"] { color: var(--theme-don-primary, #fff) !important; }\n`
+  css += `a[class*="bg-[#8C471E]"] > svg, a[class*="bg-[#A65D2E]"] > svg { color: inherit !important; }\n`
   
   // Primary Text (Headings)
   css += `[class*="text-[#3D1E0B]"], [class*="text-[#4C0519]"], [class*="text-[#0F172A]"], [class*="text-[#064E3B]"], [class*="text-[#3B0764]"], [class*="text-[#431407]"] { color: ${txt} !important; }\n`
@@ -684,7 +754,114 @@ export const applyTheme = (themeInput: string | ThemeConfig | any) => {
   css += `[class*="from-[#8C471E]"], [class*="from-[#BE123C]"], [class*="from-[#1D4ED8]"], [class*="from-[#047857]"], [class*="from-[#7C3AED]"], [class*="from-[#EA580C]"] { --tw-gradient-from: ${p} !important; }\n`
   css += `[class*="to-[#210E04]"], [class*="to-[#290610]"], [class*="to-[#0A0F1D]"], [class*="to-[#02180F]"] { --tw-gradient-to: ${dbg} !important; }\n`
 
-  styleEl.textContent = css
+  // â”€â”€ AUTO HEX â†’ THEME MAP â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // Admin screens contain many legacy arbitrary-color Tailwind classes.
+  // Remap them to the live DB palette in both modes so every preset reaches
+  // the whole admin UI (not just the handful of selectors above).
+  const hv = (hex: string) => {
+    const c = hex.replace('#', '')
+    const u = c.toUpperCase(), l = c.toLowerCase()
+    return u === l ? [u] : [u, l]
+  }
+  const ax = (prefix: string, hex: string, mode: string, pre = '') =>
+    hv(hex).map((c) => {
+      const full = `${prefix}[#${c}]`
+      let s = `${pre}[class*="${full}"]`
+      if (mode === 'guard')
+        s += `:not([class*="dark:${full}"]):not([class*="dark:hover:${full}"]):not([class*="dark:group-hover:${full}"])`
+      if (mode !== 'hoverRaw' && mode !== 'hover')
+        s += `:not([class*="hover:${full}"]):not([class*="focus:${full}"]):not([class*="active:${full}"]):not([class*="group-hover:${full}"])`
+      if (mode === 'hover') {
+        s += ':hover'
+        s += `:not([class*="dark:${full}"]):not([class*="dark:group-hover:${full}"])`
+      }
+      if (mode === 'hoverRaw') s += ':hover'
+      if (mode === 'focus') s += ':focus'
+      return s
+    }).join(', ')
+  const jx = (prefix: string, list: string[], mode: string, pre = '') =>
+    list.map((h) => ax(prefix, h, mode, pre)).filter(Boolean).join(', ')
+
+  const ACCENT = ['8C471E','A65D2E','724628','6D3412','733615','6D472B','C28052','D49B70','B58A63','A07550','E69D62','E6B998','8B5E3C','553118','9F1239','1E40AF','065F46','7C2D12','431407','1E3A8A','581C87','D97706','BE123C','1D4ED8','047857','7C3AED','EA580C','1E293B','E11D48','2563EB','059669','8B5CF6','FB923C','334155']
+  const SURF_D = ['120702','210E04','2A1307','1C0B03','140903','221105','341B0A','1A0B04','380D04','381403','2E1002','331A0D','1A0C04','1A120B','2A1408','111111','0C0C0C','090D16','0B1120','0F0603','2B1406','4A2512','471C06','5C270C','52270D','0A0F1D','02180F','170308','100521','180802','0B0F19','131B2E','082619','290610','1F0B3D','2E1105','151D2C']
+  const PAGE_D = ['120702','140903','1C0B03','1A0C04','1A120B','2A1408','111111','0C0C0C','090D16','0B1120','0F0603','0A0F1D','02180F','170308','100521','180802','0B0F19']
+  const TINTS = ['FFF8F0','FAF6F0','FFF1F2','F0F6FF','F0FDF4','FAF5FF','FFF7ED','F8FAFC']
+  const TILE = ['FDF0E6','FFF5EB','FFEED6','F3E9DC','F5D9C4','E5D3B8','FEF3C7','FDE7D3','D9A884']
+  const TXT_A = ['724628','B58A63','A65D2E','8B5E3C','553118','733615','6D472B','471C06','C28052','D49B70','E6B998','8C471E','6D3412','5C270C','A07550','E69D62','9F1239','D97706']
+  const TXT_D = ['3D1E0B','221105','1C0B03','140903','341B0A','331A0D','2E1002','381403','2A1307','120702','210E04','4C0519','0F172A','064E3B','3B0764','431407','1E293B','4A2512','2B1406']
+  const TXT_2 = ['542E16','7A3B14','881337','1E3A8A','065F46','581C87','7C2D12']
+  const HOV = ['553118','6D3412','6D472B','733615','881337','5C270C','471C06','4A2512','2B1406','431407','1E40AF','065F46','7C2D12','1E3A8A','581C87','3B0764','064E3B','4C0519','0F172A','724628','8C471E','381403','2E1002','331A0D','A65D2E','7C3AED','1D4ED8','BE123C','047857','EA580C']
+  const HOV_T = ['E6CBB2','FFF8F0','FAF6F0','FDF0E6','E2E8F0','F1F5F9','D6AF91','E5D3B8','F5D9C4','E6B998']
+  const HOV_D = ['2A1307','210E04','120702','140903','1C0B03','221105','341B0A','1A0B04','380D04','381403','2E1002']
+  const BRD_L = ['E6CBB2','D6AF91','E5D3B8','F3E9DC','F5D9C4','E6B998','F1F5F9','FFEED6','D9A884','FDE7D3','FECDD3','BFDBFE','A7F3D0','E9D5FF','FED7AA','E2E8F0','52270D','7A3B14','5C270C','471C06','4A2512','341B0A','2B1406','380D04','2A1307','1C0B03','331A0D','2E1002','381403','120702','210E04','1A0B04','553118','6D472B','6D3412']
+  const GRAD = ACCENT.concat(['553118','724628','733615','5C270C','471C06','4A2512','2B1406','341B0A','221105','140903','1C0B03','2A1307','380D04','1A0B04','9F1239','881337','7C2D12'])
+  const GRAD_TO = ['210E04','140903','1C0B03','380D04','341B0A','221105','120702','2A1307','1A0B04','381403','2E1002','1A0C04','0F0603','471C06','5C270C','553118','6D3412','0A0F1D','02180F','170308','180802','100521']
+  const RING_P = ['8C471E','A65D2E','724628','6D3412']
+  const RING_B = ['E6CBB2','52270D','D6AF91','120702','210E04']
+
+  let gen = '\n/* ===== AUTO HEX â†’ THEME MAP (generated by applyTheme) ===== */\n'
+  const genAdd = (sel: string, body: string) => { if (sel.trim()) gen += sel + ' {\n  ' + body + '\n}\n' }
+  genAdd(jx('bg-', ACCENT, 'guard'), `background-color: ${p} !important;\nborder-color: ${p} !important;`)
+  genAdd(jx('bg-', TINTS, 'guard'), `background-color: ${bg} !important;`)
+  genAdd(jx('bg-', TILE, 'guard'), `background-color: ${mix(p, '#FFFFFF', 0.85)} !important;`)
+  genAdd(jx('bg-', TINTS, 'plain', 'html.dark '), `background-color: ${dbg} !important;`)
+  genAdd(jx('bg-', TILE, 'plain', 'html.dark '), `background-color: ${mix(dbg, dp, 0.16)} !important;`)
+  genAdd(jx('bg-', ACCENT, 'plain', 'html.dark '), `background-color: ${dp} !important;\nborder-color: ${dp} !important;`)
+  genAdd(jx('bg-', PAGE_D, 'plain', 'html.dark '), `background-color: ${dbg} !important;`)
+  genAdd(jx('bg-', SURF_D.filter((h) => !PAGE_D.includes(h)), 'plain', 'html.dark '), `background-color: ${dcard} !important;`)
+  genAdd(jx('bg-', SURF_D, 'guard'), `background-color: ${mix(p, '#000000', 0.78)} !important;`)
+  genAdd(jx('text-', TXT_A, 'guard'), `color: ${p} !important;`)
+  genAdd(jx('text-', TXT_D, 'guard'), `color: ${txt} !important;`)
+  genAdd(jx('text-', TXT_2, 'guard'), `color: ${txt2} !important;`)
+  genAdd(jx('text-', TXT_A, 'plain', 'html.dark '), `color: ${dp} !important;`)
+  genAdd(jx('text-', TXT_D, 'plain', 'html.dark '), `color: ${dtxt} !important;`)
+  genAdd(jx('text-', TXT_2, 'plain', 'html.dark '), `color: ${dtxt2} !important;`)
+  genAdd(jx('border-', BRD_L, 'guard'), `border-color: ${brd} !important;`)
+  genAdd(jx('border-', BRD_L, 'plain', 'html.dark '), `border-color: ${dbrd} !important;`)
+  genAdd(jx('hover:bg-', HOV, 'hover'), `background-color: ${mix(p, '#000000', 0.2)} !important;`)
+  genAdd(jx('hover:bg-', HOV_T, 'hover'), `background-color: ${mix(p, bg, 0.45)} !important;`)
+  genAdd(jx('hover:bg-', HOV, 'hoverRaw', 'html.dark '), `background-color: ${mix(dp, '#000000', 0.18)} !important;`)
+  genAdd(jx('hover:bg-', HOV_D, 'hoverRaw', 'html.dark '), `background-color: ${mix(dbg, dp, 0.14)} !important;`)
+  genAdd(jx('from-', GRAD, 'guard'), `--tw-gradient-from: ${p} !important;`)
+  genAdd(jx('via-', GRAD, 'guard'), `--tw-gradient-via: ${mix(p, '#000000', 0.35)} !important;`)
+  genAdd(jx('to-', GRAD_TO, 'guard'), `--tw-gradient-to: ${mix(p, '#000000', 0.82)} !important;`)
+  genAdd(jx('from-', GRAD, 'plain', 'html.dark '), `--tw-gradient-from: ${dp} !important;`)
+  genAdd(jx('via-', GRAD, 'plain', 'html.dark '), `--tw-gradient-via: ${mix(dp, '#000000', 0.35)} !important;`)
+  genAdd(jx('to-', GRAD_TO, 'plain', 'html.dark '), `--tw-gradient-to: ${dbg} !important;`)
+  genAdd(jx('focus:ring-', RING_P.concat(RING_B), 'focus'), `--tw-ring-color: ${p}33 !important;\noutline-color: ${p} !important;`)
+  genAdd(jx('ring-', RING_P, 'guard'), `--tw-ring-color: ${p} !important;`)
+  genAdd(jx('ring-', RING_P, 'plain', 'html.dark '), `--tw-ring-color: ${dp} !important;`)
+  genAdd(jx('ring-', RING_B, 'guard'), `--tw-ring-color: ${brd} !important;`)
+  genAdd(jx('ring-', RING_B, 'plain', 'html.dark '), `--tw-ring-color: ${dbrd} !important;`)
+  gen += `html:not(.dark) [class*="bg-slate-900"]:not([class*="dark:bg-slate-900"]), html:not(.dark) [class*="bg-slate-950"]:not([class*="dark:bg-slate-950"]), html:not(.dark) [class*="bg-stone-900"]:not([class*="dark:bg-stone-900"]) {\n  background-color: ${mix(p, '#000000', 0.84)} !important;\n}\n`
+  gen += `html:not(.dark) [class*="bg-slate-800"]:not([class*="dark:bg-slate-800"]), html:not(.dark) [class*="bg-stone-800"]:not([class*="dark:bg-stone-800"]) {\n  background-color: ${mix(p, '#000000', 0.7)} !important;\n}\n`
+  gen += `html:not(.dark) [class*="border-slate-800"]:not([class*="dark:border-slate-800"]), html:not(.dark) [class*="border-slate-700"]:not([class*="dark:border-slate-700"]) {\n  border-color: ${mix(p, '#000000', 0.55)} !important;\n}\n`
+  const ALS = ['10', '20', '30', '40', '50', '60', '80', '90']
+  const ahx: Record<string, string> = { '10': '1A', '20': '33', '30': '4D', '40': '66', '50': '80', '60': '99', '80': 'CC', '90': 'E6' }
+  const A_ACC = ['8C471E', 'A65D2E', '724628', 'E69D62', '6D3412', '733615', '553118', 'B58A63']
+  const A_SUR = ['120702', '210E04', '2A1307', '221105', '140903', '341B0A', '1C0B03', '1A0B04', '380D04', '2E1002']
+  const A_TIN = ['E6CBB2', 'FFF8F0', 'FDF0E6', 'FFF5EB', 'F8FAFC', 'FAF6F0', 'FFF7ED']
+  const alphaSel = (prefix: string, list: string[], a: string, mode: string, pre = '') =>
+    list.map((h) => hv(h).map((c) => {
+      const full = `${prefix}[#${c}]`
+      let s = `${pre}[class*="${full}/${a}"]`
+      if (mode === 'guard')
+        s += `:not([class*="dark:${full}/${a}"]):not([class*="dark:hover:${full}/${a}"]):not([class*="dark:group-hover:${full}/${a}"])`
+      s += `:not([class*="hover:${full}/${a}"]):not([class*="group-hover:${full}/${a}"])`
+      return s
+    }).join(', ')).join(', ')
+  for (const a of ALS) {
+    genAdd(alphaSel('bg-', A_ACC, a, 'guard'), `background-color: ${p}${ahx[a]} !important;`)
+    genAdd(alphaSel('bg-', A_TIN, a, 'guard'), `background-color: ${bg}${ahx[a]} !important;`)
+    genAdd(alphaSel('bg-', A_SUR, a, 'guard'), `background-color: ${mix(p, '#000000', 0.78)}${ahx[a]} !important;`)
+    genAdd(alphaSel('bg-', A_ACC, a, 'plain', 'html.dark '), `background-color: ${dp}${ahx[a]} !important;`)
+    genAdd(alphaSel('bg-', A_TIN, a, 'plain', 'html.dark '), `background-color: ${dbg}${ahx[a]} !important;`)
+    genAdd(alphaSel('bg-', A_SUR.filter((h) => PAGE_D.includes(h)), a, 'plain', 'html.dark '), `background-color: ${dbg}${ahx[a]} !important;`)
+    genAdd(alphaSel('bg-', A_SUR.filter((h) => !PAGE_D.includes(h)), a, 'plain', 'html.dark '), `background-color: ${dcard}${ahx[a]} !important;`)
+  }
+  gen += `[class*="placeholder-slate-400"]::placeholder, [class*="placeholder-slate-500"]::placeholder {\n  color: ${mix(p, '#000000', 0.42)} !important;\n}\n`
+
+  styleEl.textContent = css + gen
 
   // Browser meta theme color
   let metaTheme = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null
@@ -696,3 +873,5 @@ export const applyTheme = (themeInput: string | ThemeConfig | any) => {
   const isDark = root.classList.contains('dark')
   metaTheme.content = isDark ? D.bg : L.bg
 }
+
+

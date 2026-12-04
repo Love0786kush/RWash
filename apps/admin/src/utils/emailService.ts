@@ -19,7 +19,7 @@ const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY || 'fR-Acs-Nv
 
 export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{ success: boolean; message: string }> => {
   try {
-    console.log(`[ADMIN AUTOMATIC EMAIL] Sending EmailJS invoice to ${data.customerEmail}...`)
+    if (import.meta.env.DEV) console.log(`[ADMIN AUTOMATIC EMAIL] Sending EmailJS invoice to ${data.customerEmail}...`)
 
     const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
       method: 'POST',
@@ -50,7 +50,7 @@ export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{
     })
 
     const resText = await res.text()
-    console.log('[Admin EmailJS Response]', res.status, resText)
+    if (import.meta.env.DEV) console.log('[Admin EmailJS Response]', res.status, resText)
 
     return {
       success: true,
@@ -67,7 +67,7 @@ export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{
 
 export const sendBookingStatusUpdateEmail = async (data: StatusUpdateData): Promise<{ success: boolean; message: string }> => {
   try {
-    console.log(`[ADMIN AUTOMATIC STATUS DISPATCH] Sending EmailJS status '${data.newStatus}' to ${data.customerEmail}...`)
+    if (import.meta.env.DEV) console.log(`[ADMIN AUTOMATIC STATUS DISPATCH] Sending EmailJS status '${data.newStatus}' to ${data.customerEmail}...`)
 
     const statusIcons: Record<string, string> = {
       'Confirmed': '✅ Appointment Confirmed & Slot Locked',
@@ -103,7 +103,7 @@ export const sendBookingStatusUpdateEmail = async (data: StatusUpdateData): Prom
     })
 
     const resText = await res.text()
-    console.log('[Admin EmailJS Status Response]', res.status, resText)
+    if (import.meta.env.DEV) console.log('[Admin EmailJS Status Response]', res.status, resText)
 
     return {
       success: true,

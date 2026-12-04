@@ -53,7 +53,7 @@ export function clearCached(key: string): void {
 
 export function clearAllCache(): void {
   try {
-    const keys = Object.keys(localStorage).filter(k => k.startsWith(CACHE_PREFIX))
+    const keys = Object.keys(localStorage).filter(k => k.startsWith(CACHE_PREFIX) || k === 'rwash_theme_config')
     keys.forEach(k => localStorage.removeItem(k))
   } catch {}
 }

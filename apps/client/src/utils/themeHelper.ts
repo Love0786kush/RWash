@@ -209,7 +209,7 @@ export function generateShades(primaryHex: string, bgLightHex = '#FFF8F0', bgDar
 
 // ─── Main Theme Applicator ────────────────────────────────────────────────────
 
-export const applyTheme = (themeInput: string | ThemeConfig | any) => {
+export const applyTheme = (themeInput: string | ThemeConfig | any, persist = true) => {
   if (!themeInput) themeInput = 'Brown'
 
   let config: ThemeConfig
@@ -229,9 +229,11 @@ export const applyTheme = (themeInput: string | ThemeConfig | any) => {
 
   // Cache the resolved theme so the inline boot script in index.html can paint
   // the correct brand colors instantly on next load (no brown flash / FOUC).
-  try {
-    localStorage.setItem('rwash_theme_config', JSON.stringify(config))
-  } catch { /* storage may be unavailable */ }
+  if (persist) {
+    try {
+      localStorage.setItem('rwash_theme_config', JSON.stringify(config))
+    } catch { /* storage may be unavailable */ }
+  }
 
   // ── 1. Set CSS Custom Properties ──────────────────────────────────────────
   const L = config.light
@@ -245,6 +247,7 @@ export const applyTheme = (themeInput: string | ThemeConfig | any) => {
   root.style.setProperty('--theme-text2',      L.textSecondary)
   root.style.setProperty('--theme-accent',     L.accent)
   root.style.setProperty('--theme-btn',        L.btn)
+  root.style.setProperty('--theme-btn-text',    L.btnText || '#FFFFFF')
   root.style.setProperty('--theme-header-bg',   L.headerBg || L.card)
   root.style.setProperty('--theme-sidebar-bg',  L.sidebarBg || L.bg)
 

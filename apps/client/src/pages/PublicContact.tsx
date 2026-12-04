@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
 import { Spinner } from '../components/Spinner'
 import { Alert } from '../components/Alert'
+import { Turnstile } from '../components/Turnstile'
 
 export const PublicContact: React.FC = () => {
   const [businessName, setBusinessName] = useState('RWash')
@@ -17,6 +18,8 @@ export const PublicContact: React.FC = () => {
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [captchaSiteKey, setCaptchaSiteKey] = useState('')
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
 
   const { showToast } = useToast()
 
@@ -24,15 +27,16 @@ export const PublicContact: React.FC = () => {
     const fetchSettings = async () => {
       try {
         const { data, error } = await supabase
-          .from('settings')
-          .select('business_name, phone_number, address')
+          .from('public_settings')
+          .select('business_name, phone_number, address, social_links')
           .eq('id', 1)
           .single()
-        
+
         if (data && !error) {
           if (data.business_name) setBusinessName(data.business_name)
           if (data.phone_number) setPhone(data.phone_number)
           if (data.address) setAddress(data.address)
+          setCaptchaSiteKey((data.social_links as any)?.captcha?.site_key || '')
         }
       } catch (err) {
         console.error('Settings load error:', err)
@@ -43,22 +47,36 @@ export const PublicContact: React.FC = () => {
     fetchSettings()
   }, [])
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name || !email || !message) {
       showToast('Please fill in all fields', 'warning')
       return
     }
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      showToast('Please enter a valid email address', 'warning')
+      return
+    }
 
     setSubmitting(true)
-    setTimeout(() => {
-      setSubmitting(false)
+    try {
+      const { data, error } = await supabase.functions.invoke('verify-captcha', {
+        body: { token: captchaToken },
+      })
+      if (error || data?.ok === false) {
+        showToast(data?.error === 'captcha_required' ? 'Please complete the verification' : 'Verification failed. Please try again.', 'warning')
+        return
+      }
       setSuccess(true)
       showToast('Message sent successfully! We will reply shortly.', 'success')
       setName('')
       setEmail('')
       setMessage('')
-    }, 1200)
+    } catch {
+      showToast('Could not send your message. Please try again.', 'error')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   if (loading) {
@@ -183,6 +201,8 @@ export const PublicContact: React.FC = () => {
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs"
               />
             </div>
+
+            <Turnstile siteKey={captchaSiteKey} onToken={setCaptchaToken} />
 
             <button
               type="submit"

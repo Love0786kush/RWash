@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { User, Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { checkRegistration, registrationConflictMessage } from '../services/registrationService'
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null)
@@ -25,16 +26,23 @@ export function useAuth() {
     return () => subscription.unsubscribe()
   }, [])
 
-  const signUp = useCallback(async (email: string, password: string, fullName: string) => {
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: fullName },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    })
-    return { error }
+  const signUp = useCallback(async (email: string, password: string, fullName: string, phone?: string) => {
+    try {
+      const check = await checkRegistration(email, phone)
+      const conflict = registrationConflictMessage(check)
+      if (conflict) return { error: { message: conflict } as any }
+      const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: fullName, phone: phone?.trim() || '' },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      })
+      return { error }
+    } catch (err: any) {
+      return { error: { message: err?.message || 'Registration check failed' } as any }
+    }
   }, [])
 
   const signIn = useCallback(async (email: string, password: string) => {
