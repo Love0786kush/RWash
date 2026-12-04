@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+﻿import React, { useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { DirectionProvider } from '@/components/foundations/direction/direction'
 import { AuthProvider, useAuth } from './context/AuthContext'
@@ -26,7 +26,7 @@ import { Campaigns } from './pages/Campaigns'
 const ProtectedLayout: React.FC = () => {
   const { user, loading } = useAuth()
   const { isAdmin, loading: roleLoading, error: roleError } = useAdminAuth()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
 
   if (loading || roleLoading) {
     return <FullPageSpinner />
@@ -86,7 +86,7 @@ const AppContent: React.FC = () => {
 
         if (data) {
           if (data.business_name) {
-            document.title = `${data.business_name} – Admin Control Panel`
+            document.title = `${data.business_name} â€“ Admin Control Panel`
           }
           const faviconUrl = data.social_links?.favicon_url || data.logo_url
           if (faviconUrl) {
@@ -119,7 +119,7 @@ const AppContent: React.FC = () => {
               applyTheme(payload.new.social_links.theme_color)
             }
             if (payload.new.business_name) {
-              document.title = `${payload.new.business_name} – Admin Control Panel`
+              document.title = `${payload.new.business_name} â€“ Admin Control Panel`
             }
             if (payload.new.logo_url) {
               let faviconLink = document.querySelector("link[rel*='icon']") as HTMLLinkElement
@@ -194,3 +194,4 @@ const App: React.FC = () => {
 }
 
 export default App
+
