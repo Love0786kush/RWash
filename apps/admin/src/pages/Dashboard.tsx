@@ -225,7 +225,7 @@ export const Dashboard: React.FC = () => {
     )
   }
 
-  const chartTooltip = { backgroundColor: 'var(--theme-card, #FFFFFF)', color: 'var(--theme-text, #0D47A1)', borderRadius: '12px', border: '1px solid var(--theme-border, #E5E7EB)' }
+  const chartTooltip = { backgroundColor: '#FFFFFF', color: '#111827', borderRadius: '12px', border: '1px solid #E5E7EB' }
 
   return (
     <div className="flex w-full flex-col gap-5 animate-fade-in">
@@ -393,4 +393,5 @@ export const Dashboard: React.FC = () => {
     </div>
   )
 }
+
 

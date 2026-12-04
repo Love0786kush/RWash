@@ -58,9 +58,10 @@ export const REVENUE_DATA: RevenuePoint[] = [
   { label: "Dec", current: 14703.92, previous: 11924 },
 ];
 
-const formatK = (value: number) => (value >= 1000 ? `$${Math.round(value / 1000)}k` : `$${value}`);
-const formatMoney = (value: number) =>
-  value.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const formatMoney = (value: number, currency = "$") =>
+  currency + value.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const formatK = (value: number, currency = "$") =>
+  value >= 1000 ? currency + Math.round(value / 1000) + "k" : currency + Math.round(value);
 
 function describeDelta(current: number, previous: number) {
   if (previous === 0) return { label: "New", color: "neutral" as const };
@@ -227,6 +228,7 @@ export function RevenueChartCard({
     </section>
   );
 }
+
 
 
 
