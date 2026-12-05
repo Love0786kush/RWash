@@ -76,6 +76,15 @@ export const Banners: React.FC = () => {
 
   const { showToast } = useToast()
 
+  // Keep the admin form in sync with the public site allowlist so a saved
+  // banner link is never silently ignored by the customer app.
+  const BANNER_EXTERNAL_HOSTS = new Set([
+    'rwash.com', 'www.rwash.com', 'rwash.in', 'www.rwash.in',
+    'instagram.com', 'www.instagram.com', 'facebook.com', 'www.facebook.com',
+    'youtube.com', 'www.youtube.com', 'wa.me', 'api.whatsapp.com',
+    'twitter.com', 'x.com', 'maps.google.com', 'goo.gl',
+  ])
+
   const getFinalRedirectUrl = () => {
     if (redirectPage === '__custom__') return customUrl.trim() || null
     return redirectPage || null
@@ -84,7 +93,9 @@ export const Banners: React.FC = () => {
   const isValidRedirect = (value: string) => {
     if (value.startsWith('/') && !value.startsWith('//')) return true
     try {
-      return new URL(value).protocol === 'https:'
+      const url = new URL(value)
+      if (url.protocol !== 'https:') return false
+      return BANNER_EXTERNAL_HOSTS.has(url.hostname.toLowerCase())
     } catch {
       return false
     }
@@ -200,7 +211,7 @@ export const Banners: React.FC = () => {
       return
     }
     if (redirectPage === '__custom__' && customUrl.trim() && !isValidRedirect(customUrl.trim())) {
-      showToast('Custom link must start with / or use https://', 'warning')
+      showToast('Custom link must start with / or be an approved https link', 'warning')
       return
     }
 
