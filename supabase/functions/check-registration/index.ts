@@ -38,7 +38,10 @@ serve(async (req: Request) => {
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     )
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
+    const ip = req.headers.get('cf-connecting-ip')?.trim()
+      || req.headers.get('x-forwarded-for')?.split(',').pop()?.trim()
+      || req.headers.get('x-real-ip')?.trim()
+      || 'unknown'
     const limited = await supabase.rpc('check_rate_limit', {
       p_key: `register-check:${ip}`, p_max: 20, p_window_seconds: 60,
     })

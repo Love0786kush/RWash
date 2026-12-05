@@ -32,9 +32,15 @@ export const uploadService = {
 
     const fileName = `${folder}/${Date.now()}_${crypto.randomUUID()}.${type.ext}`
 
+    const { data: auth } = await supabase.auth.getUser()
+    const uid = auth.user?.id
+    if (!uid) throw new Error('Please sign in again to upload images')
+
+    const filePath = `${folder}/${uid}/${fileName.split('/').pop()}`
+
     const { error: uploadError } = await supabase.storage
       .from('rwash-images')
-      .upload(fileName, file, {
+      .upload(filePath, file, {
         cacheControl: '3600',
         contentType: file.type,
         upsert: false,
@@ -44,7 +50,7 @@ export const uploadService = {
 
     const { data } = supabase.storage
       .from('rwash-images')
-      .getPublicUrl(fileName)
+      .getPublicUrl(filePath)
 
     return data.publicUrl
   },

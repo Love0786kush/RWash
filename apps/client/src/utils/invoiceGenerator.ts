@@ -25,8 +25,35 @@ export interface InvoiceData {
   utrNumber?: string;
 }
 
+// Security: every string that reaches the HTML templates is escaped and every
+// number coerced, so a customer-supplied name/address can never inject markup.
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+export const escapeHtml = (value: unknown): string =>
+  String(value ?? '').replace(/[&<>"']/g, (char) => HTML_ESCAPES[char])
+
+const STRING_FIELDS = [
+  'invoiceNumber', 'bookingId', 'customerName', 'customerEmail', 'customerPhone', 'customerAddress',
+  'vehicleInfo', 'serviceName', 'couponCode', 'bookingDate', 'bookingTime', 'status',
+  'businessName', 'businessPhone', 'businessAddress', 'paymentMode', 'utrNumber',
+] as const
+const NUMBER_FIELDS = ['servicePrice', 'discountAmount', 'paidAmount', 'dueAtDoorstep'] as const
+
+function sanitizeInvoice(data: InvoiceData): InvoiceData {
+  const copy: InvoiceData = { ...data }
+  for (const key of STRING_FIELDS) {
+    const value = copy[key]
+    if (typeof value === 'string') (copy as Record<string, unknown>)[key] = escapeHtml(value)
+  }
+  for (const key of NUMBER_FIELDS) {
+    const value = copy[key]
+    if (value !== undefined) (copy as Record<string, unknown>)[key] = Number.isFinite(Number(value)) ? Number(value) : 0
+  }
+  return copy
+}
+
 // 1. PRINTABLE TAX INVOICE PDF HTML TEMPLATE
 export const generateInvoiceHTML = (data: InvoiceData): string => {
+  data = sanitizeInvoice(data)
   const finalPrice = Math.max(0, data.servicePrice - (data.discountAmount || 0))
   const taxAmount = Math.round(finalPrice * 0.18) // 18% GST (inclusive breakdown)
   const netAmount = finalPrice - taxAmount
@@ -178,6 +205,7 @@ export const generateInvoiceHTML = (data: InvoiceData): string => {
 
 // 2. STUNNING HIGH-END AUTOMATIC HTML EMAIL TEMPLATE (GMAIL & MOBILE READY)
 export const generateBookingEmailHTML = (data: InvoiceData): string => {
+  data = sanitizeInvoice(data)
   const finalPrice = Math.max(0, data.servicePrice - (data.discountAmount || 0))
   const paid = data.paidAmount !== undefined ? data.paidAmount : (finalPrice > 99 ? 99 : finalPrice)
   const due = data.dueAtDoorstep !== undefined ? data.dueAtDoorstep : Math.max(0, finalPrice - paid)

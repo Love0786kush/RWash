@@ -41,7 +41,7 @@ serve(async (req: Request) => {
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId)) {
       return json({ error: 'Invalid campaign id' }, 400)
     }
-    const cleanAction = String(action).slice(0, 40)
+    const cleanAction = ['click', 'open', 'dismiss'].includes(String(action)) ? String(action) : 'click'
     const cleanPlatform = ['app', 'website', 'both'].includes(String(platform))
       ? String(platform) : 'app'
 
@@ -58,13 +58,28 @@ serve(async (req: Request) => {
       if (data?.user) userId = data.user.id
     }
 
-    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
+    const ip = req.headers.get('cf-connecting-ip')?.trim() || req.headers.get('x-forwarded-for')?.split(',').pop()?.trim() || 'unknown'
     const limited = await supabase.rpc('check_rate_limit', {
       p_key: `track:${campaignId}:${ip}`,
       p_max: 20,
       p_window_seconds: 60,
     })
     if (limited.error || limited.data === false) return json({ error: 'Too many requests' }, 429)
+
+    const day = new Date().toISOString().slice(0, 10)
+    const cap = await supabase.rpc('check_rate_limit', {
+      p_key: `track:day:${campaignId}:${day}`,
+      p_max: 20000,
+      p_window_seconds: 86400,
+    })
+    if (cap.error || cap.data === false) return json({ error: 'Too many requests' }, 429)
+
+    const dupe = await supabase.rpc('check_rate_limit', {
+      p_key: `track:dupe:${campaignId}:${userId || ip}:${cleanAction}`,
+      p_max: 3,
+      p_window_seconds: 3600,
+    })
+    if (dupe.error || dupe.data === false) return json({ ok: true, duplicate: true })
 
     const { data: campaign } = await supabase
       .from('notification_campaigns').select('id').eq('id', campaignId).maybeSingle()

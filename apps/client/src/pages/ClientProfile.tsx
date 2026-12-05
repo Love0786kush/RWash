@@ -58,8 +58,8 @@ export const ClientProfile: React.FC = () => {
 
       // Attempt 1: Upload to Supabase Storage bucket 'rwash-images'
       try {
-        const fileExt = compressed.name.split('.').pop() || 'webp'
-        const fileName = `client-avatars/${user.id}_${Date.now()}.${fileExt}`
+        const fileExt = compressed.type === 'image/png' ? 'png' : compressed.type === 'image/webp' ? 'webp' : 'jpg'
+        const fileName = `avatars/${user.id}/${Date.now()}.${fileExt}`
 
         const { error: uploadError } = await supabase.storage
           .from('rwash-images')

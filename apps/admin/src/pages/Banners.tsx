@@ -81,6 +81,15 @@ export const Banners: React.FC = () => {
     return redirectPage || null
   }
 
+  const isValidRedirect = (value: string) => {
+    if (value.startsWith('/') && !value.startsWith('//')) return true
+    try {
+      return new URL(value).protocol === 'https:'
+    } catch {
+      return false
+    }
+  }
+
   const fetchBanners = async (silent = false) => {
     if (!silent) setLoading(true)
     try {
@@ -188,6 +197,10 @@ export const Banners: React.FC = () => {
     e.preventDefault()
     if (!imageUrl) {
       showToast('Image is required', 'warning')
+      return
+    }
+    if (redirectPage === '__custom__' && customUrl.trim() && !isValidRedirect(customUrl.trim())) {
+      showToast('Custom link must start with / or use https://', 'warning')
       return
     }
 

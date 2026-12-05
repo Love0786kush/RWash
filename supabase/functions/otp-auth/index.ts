@@ -50,8 +50,16 @@ async function secureValue(supabase: any, key: string): Promise<string> {
 }
 
 function clientIp(req: Request): string {
-  return String(req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown')
-    .split(',')[0].trim().slice(0, 64)
+  // Cloudflare sets cf-connecting-ip; the platform proxy appends to x-forwarded-for.
+  // Never trust the first XFF hop, which the caller controls.
+  const cf = req.headers.get('cf-connecting-ip')?.trim()
+  if (cf) return cf.slice(0, 64)
+  const xff = req.headers.get('x-forwarded-for')
+  if (xff) {
+    const hops = xff.split(',').map((s) => s.trim()).filter(Boolean)
+    if (hops.length) return hops[hops.length - 1].slice(0, 64)
+  }
+  return String(req.headers.get('x-real-ip') || 'unknown').trim().slice(0, 64)
 }
 
 async function rateLimit(supabase: any, key: string, max: number, window: number): Promise<boolean> {
@@ -95,10 +103,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (phone.length !== 10) return json({ error: 'invalid_phone' }, 400, h)
       if (!await rateLimit(supabase, `otp:send:${ip}`, 8, 600)) return json({ error: 'too_many_requests' }, 429, h)
       if (!await rateLimit(supabase, `otp:send:${phone}`, 5, 600)) return json({ error: 'too_many_requests' }, 429, h)
+      if (!await rateLimit(supabase, `otp:send-day:${phone}`, 20, 86400)) return json({ error: 'too_many_requests' }, 429, h)
+      if (!await rateLimit(supabase, `otp:send-day-ip:${ip}`, 30, 86400)) return json({ error: 'too_many_requests' }, 429, h)
       const captcha = await verifyCaptcha(supabase, req, body.captcha_token)
       if (!captcha.ok) return json({ error: captcha.error }, 403, h)
     } else {
+      const sessionId = String(body.session_id || '').trim()
       if (!await rateLimit(supabase, `otp:verify:${ip}`, 20, 600)) return json({ error: 'too_many_requests' }, 429, h)
+      if (sessionId && !await rateLimit(supabase, `otp:verify-session:${sessionId}`, 6, 900)) {
+        return json({ error: 'too_many_requests' }, 429, h)
+      }
     }
 
     const apiKey = Deno.env.get('OTP_API_KEY') || await secureValue(supabase, 'omni_api_key')

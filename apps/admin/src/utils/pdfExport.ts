@@ -13,6 +13,10 @@ interface ReportData {
   popularServices: Array<{ name: string; count: number; price: number }>;
 }
 
+const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+const escapeHtml = (value: unknown): string =>
+  String(value ?? '').replace(/[&<>"']/g, (char) => HTML_ESCAPES[char])
+
 export const downloadPDF = (data: ReportData, businessName = 'RWash') => {
   const printWindow = window.open('', '_blank', 'width=800,height=900')
   if (!printWindow) return
@@ -27,7 +31,7 @@ export const downloadPDF = (data: ReportData, businessName = 'RWash') => {
     .map(
       (s) => `
     <tr style="border-bottom: 1px solid #e2e8f0;">
-      <td style="padding: 10px 0; font-weight: 600;">${s.name}</td>
+      <td style="padding: 10px 0; font-weight: 600;">${escapeHtml(s.name)}</td>
       <td style="padding: 10px 0; text-align: center;">${s.count}</td>
       <td style="padding: 10px 0; text-align: right;">$${s.price.toFixed(2)}</td>
       <td style="padding: 10px 0; text-align: right; font-weight: 700;">$${(s.count * s.price).toFixed(2)}</td>
@@ -40,7 +44,7 @@ export const downloadPDF = (data: ReportData, businessName = 'RWash') => {
     <!DOCTYPE html>
     <html>
       <head>
-        <title>${businessName} - ${data.timeframe} Report</title>
+        <title>${escapeHtml(businessName)} - ${escapeHtml(data.timeframe)} Report</title>
         <style>
           body {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
@@ -133,8 +137,8 @@ export const downloadPDF = (data: ReportData, businessName = 'RWash') => {
       <body>
         <div class="header">
           <div>
-            <div class="brand">${businessName}</div>
-            <div class="title">${data.timeframe} Performance Report</div>
+            <div class="brand">${escapeHtml(businessName)}</div>
+            <div class="title">${escapeHtml(data.timeframe)} Performance Report</div>
           </div>
           <div style="text-align: right;">
             <div style="font-weight: 750; font-size: 14px;">RWash Control Center</div>
@@ -143,7 +147,7 @@ export const downloadPDF = (data: ReportData, businessName = 'RWash') => {
         </div>
 
         <div class="meta-info">
-          Generated on: <strong>${dateStr}</strong> | Filter scope: <strong>${data.timeframe}</strong>
+          Generated on: <strong>${dateStr}</strong> | Filter scope: <strong>${escapeHtml(data.timeframe)}</strong>
         </div>
 
         <div class="section-title">Key Performance Indicators</div>
@@ -182,7 +186,7 @@ export const downloadPDF = (data: ReportData, businessName = 'RWash') => {
         </table>
 
         <div class="footer">
-          Confidential Business Analytics. © ${new Date().getFullYear()} ${businessName}. All rights reserved.
+          Confidential Business Analytics. © ${new Date().getFullYear()} ${escapeHtml(businessName)}. All rights reserved.
         </div>
 
         <script>

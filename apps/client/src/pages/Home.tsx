@@ -15,6 +15,30 @@ interface Banner {
   redirect_url: string | null;
 }
 
+// Banner links are admin-editable, so never hand a raw value to window.open.
+// Internal paths are routed; external links must be https and on an allowlisted host.
+const BANNER_EXTERNAL_HOSTS = new Set([
+  'rwash.com', 'www.rwash.com', 'rwash.in', 'www.rwash.in',
+  'instagram.com', 'www.instagram.com', 'facebook.com', 'www.facebook.com',
+  'youtube.com', 'www.youtube.com', 'wa.me', 'api.whatsapp.com',
+  'twitter.com', 'x.com', 'maps.google.com', 'goo.gl',
+])
+
+function resolveBannerLink(raw: string | null): { href: string; external: boolean } | null {
+  if (!raw) return null
+  const value = raw.trim()
+  if (!value) return null
+  if (value.startsWith('/') && !value.startsWith('//')) return { href: value, external: false }
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:') return null
+    if (!BANNER_EXTERNAL_HOSTS.has(url.hostname.toLowerCase())) return null
+    return { href: url.toString(), external: true }
+  } catch {
+    return null
+  }
+}
+
 interface Service {
   id: string;
   name: string;
@@ -182,11 +206,12 @@ export const Home: React.FC = () => {
               <div
                 key={b.id}
                 onClick={() => {
-                  if (b.redirect_url) {
-                    if (b.redirect_url.startsWith('http')) {
-                      window.open(b.redirect_url, '_blank')
+                  const link = resolveBannerLink(b.redirect_url)
+                  if (link) {
+                    if (link.external) {
+                      window.open(link.href, '_blank', 'noopener,noreferrer')
                     } else {
-                      navigate(b.redirect_url)
+                      navigate(link.href)
                     }
                   } else {
                     setModalServiceId('')

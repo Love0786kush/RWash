@@ -44,5 +44,5 @@ BEGIN
   );
 END; $$;
 
-REVOKE EXECUTE ON FUNCTION public.check_registration(text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.check_registration(text, text) TO anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.check_registration(text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_registration(text, text) TO service_role;

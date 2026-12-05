@@ -18,6 +18,8 @@ const env = (n: string) => { const v = Deno.env.get(n)?.trim(); if (!v) throw ne
 const base = () => (Deno.env.get('CASHFREE_ENV') || 'sandbox').toLowerCase() === 'production' ? 'https://api.cashfree.com' : 'https://sandbox.cashfree.com'
 const cfHeaders = () => ({ 'Content-Type': 'application/json', 'x-client-id': env('CASHFREE_APP_ID'), 'x-client-secret': env('CASHFREE_SECRET_KEY'), 'x-api-version': '2023-08-01' })
 
+const FAILED_STATUSES = new Set(['EXPIRED', 'TERMINATED', 'CANCELLED', 'FAILED'])
+
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get('Origin'); const h = headers(origin)
   if (req.method === 'OPTIONS') return new Response(null, { headers: h })
@@ -42,24 +44,40 @@ Deno.serve(async (req: Request) => {
     const ids = (owned || []).map((r: any) => r.id)
     if (!ids.length) return json({ error: 'no_customer_profile' }, 403, h)
 
-    const { data: booking, error: bError } = await supabase.from('bookings').select('client_id, payment_status').eq('cashfree_order_id', orderId).in('customer_id', ids).maybeSingle()
+    const { data: booking, error: bError } = await supabase.from('bookings')
+      .select('id, payment_status, payment_amount, payment_currency')
+      .eq('cashfree_order_id', orderId).in('customer_id', ids).maybeSingle()
     if (bError || !booking) return json({ error: 'order_not_found' }, 404, h)
+
+    if (String(booking.payment_status || '').toLowerCase() === 'paid') {
+      return json({ paid: true, orderStatus: 'PAID' }, 200, h)
+    }
 
     const cf = await fetch(`${base()}/pg/orders/${encodeURIComponent(orderId)}`, { method: 'GET', headers: cfHeaders() })
     if (!cf.ok) return json({ error: 'order_lookup_failed' }, 502, h)
     const cfOrder = await cf.json().catch(() => ({}))
-    const paid = String(cfOrder.order_status || '').toUpperCase() === 'PAID'
+    const orderStatus = String(cfOrder.order_status || '').toUpperCase()
+    if (String(cfOrder.order_id || '') !== orderId) return json({ error: 'order_mismatch' }, 409, h)
+    if (String(cfOrder.order_currency || 'INR').toUpperCase() !== 'INR') return json({ error: 'currency_mismatch' }, 409, h)
 
-    if (paid) {
+    const charged = Number(cfOrder.order_amount)
+    const expected = Number(booking.payment_amount)
+    const amountOk = Number.isFinite(charged) && Number.isFinite(expected) && expected > 0 &&
+      Math.abs(charged - expected) <= 0.01
+
+    let paid = false
+    if (orderStatus === 'PAID') {
+      if (!amountOk) return json({ error: 'amount_mismatch', paid: false, orderStatus }, 409, h)
+      paid = true
       const { error: updateError } = await supabase.from('bookings').update({
         payment_status: 'paid', payment_reference: orderId, sync_updated_at: new Date().toISOString(),
-      }).eq('client_id', booking.client_id).in('customer_id', ids)
+      }).eq('id', booking.id)
       if (updateError) return json({ error: 'booking_update_failed' }, 500, h)
-    } else if (booking.payment_status !== 'failed') {
-      await supabase.from('bookings').update({ payment_status: 'failed' }).eq('client_id', booking.client_id).in('customer_id', ids)
+    } else if (FAILED_STATUSES.has(orderStatus) && String(booking.payment_status || '').toLowerCase() !== 'failed') {
+      await supabase.from('bookings').update({ payment_status: 'failed' }).eq('id', booking.id)
     }
 
-    return json({ paid, orderStatus: cfOrder.order_status || null }, 200, h)
+    return json({ paid, orderStatus: orderStatus || null }, 200, h)
   } catch {
     return json({ error: 'server_error' }, 500, h)
   }

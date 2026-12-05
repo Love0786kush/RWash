@@ -19,6 +19,8 @@ pnpm-debug.log*
 .env
 .env.local
 .env.*.local
+.env.*
+!.env.example
 *.env
 
 # Sensitive credentials & keys
@@ -44,3 +46,5 @@ Thumbs.db
 .claude/
 .agents/
 RWash_FCM_Setup_Guide.pdf
+
+supabase/.temp/

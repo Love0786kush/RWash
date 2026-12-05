@@ -1,7 +1,11 @@
 -- ====================================================================
 -- RWASH MASTER SUPABASE PRODUCTION SCHEMA (ALL-IN-ONE)
 -- Version: 2.0 (Complete System: Auth, Bookings, Subscriptions, Push Notifications, Storage)
--- Run this in Supabase Dashboard -> SQL Editor -> New Query -> Run
+--
+-- DESTRUCTIVE: this file drops and recreates tables, and creates permissive
+-- "allow all" policies for authenticated users. Historical baseline only.
+-- Never run it against a database with real data. The permissive policies
+-- are removed again by zzzz_security_hardening_final.sql.
 -- ====================================================================
 
 -- 1. EXTENSIONS

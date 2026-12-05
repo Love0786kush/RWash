@@ -1,5 +1,10 @@
 -- ====================================================================
 -- RWASH COMPLETE DATABASE SCHEMA & SECURITY POLICIES
+--
+-- DESTRUCTIVE: this file drops every public table (CASCADE) before
+-- recreating it. It is a historical baseline only. Never run it against a
+-- database that contains real data. The permissive policies it creates are
+-- removed again by zzzz_security_hardening_final.sql.
 -- ====================================================================
 
 -- 1. DROP EXISTING TRIGGERS ON SYSTEM TABLES

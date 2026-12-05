@@ -388,15 +388,8 @@ export const BookingForm: React.FC<BookingFormProps> = ({
       }
 
       if (appliedCoupon) {
-        try {
-          const { error: couponError } = await supabase
-            .from('coupons')
-            .update({ is_used: true })
-            .eq('code', appliedCoupon.code)
-          if (couponError) throw couponError
-        } catch (couponErr) {
-          console.warn('Coupon mark notice:', couponErr)
-        }
+        // The database consumes the coupon atomically when the booking is inserted.
+        console.info('Coupon applied:', appliedCoupon.code)
       }
 
       // Send Email Invoice

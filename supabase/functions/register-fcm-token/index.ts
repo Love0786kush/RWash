@@ -74,6 +74,16 @@ serve(async (req: Request) => {
     }
     const device = ['android', 'ios', 'web'].includes(device_type) ? device_type : 'android'
 
+    // A device token may only ever belong to the account that first registered it.
+    const { data: existing } = await supabase
+      .from('user_fcm_tokens')
+      .select('user_id')
+      .eq('fcm_token', fcm_token)
+      .maybeSingle()
+    if (existing && String(existing.user_id) !== String(user.id)) {
+      return fail('Token already registered', 409, headers)
+    }
+
     const { error: upsertError } = await supabase.from('user_fcm_tokens').upsert(
       {
         user_id: user.id,

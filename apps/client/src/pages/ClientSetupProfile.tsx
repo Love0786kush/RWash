@@ -147,8 +147,9 @@ export const ClientSetupProfile: React.FC = () => {
     setUploadingAvatar(true)
     try {
       const result = await compressImageWithStats(file, { maxWidth: 450, maxHeight: 450, maxSizeMB: 0.5 })
-      const ext = result.file.name.split('.').pop() || 'webp'
-      const path = `avatars/user_${Date.now()}_${Math.random().toString(36).substring(7)}.${ext}`
+      const ext = result.file.type === 'image/png' ? 'png' : result.file.type === 'image/webp' ? 'webp' : 'jpg'
+      if (!user?.id) throw new Error('Please sign in again to upload a photo')
+      const path = `avatars/${user.id}/${Date.now()}.${ext}`
       const { error: upErr } = await supabase.storage
         .from('rwash-images')
         .upload(path, result.file, { contentType: result.file.type, upsert: false })

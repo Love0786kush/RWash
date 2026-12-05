@@ -22,6 +22,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_AC6FbP4HzMhFnk6-HOZ16A_Zd7okp6T'
 function trackNotificationClick(data, action) {
   const campaignId = data?.campaignId || data?.campaign_id
   if (!campaignId) return
+  const clean = ['click', 'open', 'dismiss'].includes(String(action)) ? String(action) : 'click'
   fetch(`${SUPABASE_URL}/functions/v1/track-notification`, {
     method: 'POST',
     headers: {
@@ -31,7 +32,7 @@ function trackNotificationClick(data, action) {
     },
     body: JSON.stringify({
       campaignId,
-      action: String(action || data.deepLink || 'open').slice(0, 80),
+      action: clean,
       platform: 'website',
     }),
     keepalive: true,
@@ -122,7 +123,7 @@ self.addEventListener('notificationclick', (event) => {
   const clicked = buttons.find((b) => b.action === event.action)
   const isDismiss = event.action === 'dismiss' || clicked?.kind === 'dismiss'
 
-  trackNotificationClick(noteData, clicked?.title || event.action || 'open')
+  trackNotificationClick(noteData, isDismiss ? 'dismiss' : 'click')
 
   if (isDismiss) return
 
