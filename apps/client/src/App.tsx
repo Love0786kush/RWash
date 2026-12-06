@@ -145,7 +145,7 @@ const AppContent: React.FC = () => {
 
         if (data) {
           if (data.business_name) {
-            document.title = `${data.business_name} â€“ Doorstep Detailing`
+            document.title = `${data.business_name} – Doorstep Detailing`
           }
           const faviconUrl = data.social_links?.favicon_url || data.logo_url
           if (faviconUrl) {
@@ -178,7 +178,7 @@ const AppContent: React.FC = () => {
               applyTheme(payload.new.social_links.theme_color)
             }
             if (payload.new.business_name) {
-              document.title = `${payload.new.business_name} â€“ Doorstep Detailing`
+              document.title = `${payload.new.business_name} – Doorstep Detailing`
             }
             const faviconUrl = payload.new.social_links?.favicon_url || payload.new.logo_url
             if (faviconUrl) {
