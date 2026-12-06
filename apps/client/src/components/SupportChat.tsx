@@ -116,7 +116,7 @@ export const SupportChat: React.FC = () => {
             .limit(5)
 
           if (data && data.length > 0) {
-            const list = data.map(s => `â€¢ ${s.name}: â‚¹${s.price}`).join('\n')
+            const list = data.map(s => `• ${s.name}: ₹${s.price}`).join('\n')
             botReplyText = `Here are our popular services:\n\n${list}\n\nWould you like to book an appointment?`
           } else {
             botReplyText = 'Our service packages are currently being updated. You can check them directly on the "Services" catalog page.'

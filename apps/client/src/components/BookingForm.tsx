@@ -222,12 +222,12 @@ export const BookingForm: React.FC<BookingFormProps> = ({
       const selectedForCoupon = services.find(s => s.id === serviceId)
       const orderAmount = selectedForCoupon ? parseFloat(selectedForCoupon.price.toString()) : 0
       if (data.min_order_amount && orderAmount < Number(data.min_order_amount)) {
-        showToast(`This coupon requires a minimum order of â‚¹${data.min_order_amount}`, 'warning')
+        showToast(`This coupon requires a minimum order of ₹${data.min_order_amount}`, 'warning')
         return
       }
 
       setAppliedCoupon(data)
-      showToast(`ðŸŽŸï¸ Coupon '${data.code}' applied! Saved â‚¹${data.discount_amount}`, 'success')
+      showToast(`ðŸŽŸï¸ Coupon '${data.code}' applied! Saved ₹${data.discount_amount}`, 'success')
       setIsCouponsDrawerOpen(false)
     } catch (err: any) {
       showToast('Coupon validation error: ' + err.message, 'error')
@@ -328,7 +328,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
         return
       }
 
-      const paymentSummaryNotes = `[Payment Mode: ${paymentOption === 'pay_on_service' ? 'Pay on Service (â‚¹99 Token Advance)' : '100% Full Advance'} | UTR Declared: ${utrNumber.trim() || 'N/A'} | Amount Declared: â‚¹${advanceAmount} (verification pending) | Due at Doorstep: â‚¹${doorstepDueAmount}] ${notes ? ' - ' + notes : ''}`
+      const paymentSummaryNotes = `[Payment Mode: ${paymentOption === 'pay_on_service' ? 'Pay on Service (₹99 Token Advance)' : '100% Full Advance'} | UTR Declared: ${utrNumber.trim() || 'N/A'} | Amount Declared: ₹${advanceAmount} (verification pending) | Due at Doorstep: ₹${doorstepDueAmount}] ${notes ? ' - ' + notes : ''}`
       const vehicleDesc = `${vehicleModel} (${vehicleType})`
 
       const { data: insertedBooking, error: bookingError } = await supabase
@@ -379,9 +379,9 @@ export const BookingForm: React.FC<BookingFormProps> = ({
         couponCode: appliedCoupon ? appliedCoupon.code : undefined,
         bookingDate,
         bookingTime,
-        status: 'Slot Reserved â€“ Payment Verification Pending',
+        status: 'Slot Reserved – Payment Verification Pending',
         createdAt: new Date().toISOString(),
-        paymentMode: paymentOption === 'pay_on_service' ? 'Pay on Service (â‚¹99 Token â€“ UTR declared)' : '100% UPI Payment (UTR declared)',
+        paymentMode: paymentOption === 'pay_on_service' ? 'Pay on Service (₹99 Token – UTR declared)' : '100% UPI Payment (UTR declared)',
         paidAmount: advanceAmount,
         dueAtDoorstep: doorstepDueAmount,
         utrNumber: utrNumber || undefined
@@ -422,7 +422,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
   if (!user) {
     return (
       <div className="animate-slide-up bg-slate-900 border border-slate-800 rounded-3xl p-8 md:p-10 text-center space-y-6 shadow-xl relative overflow-hidden">
-        {/* Brand gradient accent strip â€” fully dynamic theme */}
+        {/* Brand gradient accent strip — fully dynamic theme */}
         <div
           className="absolute inset-x-0 top-0 h-1.5"
           style={{ background: 'linear-gradient(90deg, var(--theme-p, #8C471E), var(--theme-accent, #A65D2E), var(--theme-btn, #8C471E))' }}
@@ -718,7 +718,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
               >
                 {services.map((srv) => (
                   <option key={srv.id} value={srv.id}>
-                    {srv.name} â€” â‚¹{srv.price}
+                    {srv.name} — ₹{srv.price}
                   </option>
                 ))}
               </select>
@@ -793,7 +793,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                     ðŸŽ‰ Coupon '{appliedCoupon.code}' Applied!
                   </span>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Flat â‚¹{appliedCoupon.discount_amount} Discount Applied
+                    Flat ₹{appliedCoupon.discount_amount} Discount Applied
                   </span>
                 </div>
                 <button
@@ -942,9 +942,9 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                           )}
                         </div>
                         <div>
-                          <h4 className="font-extrabold text-xs text-slate-900 dark:text-white">Pay â‚¹99 Token Today</h4>
+                          <h4 className="font-extrabold text-xs text-slate-900 dark:text-white">Pay ₹99 Token Today</h4>
                           <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                            Pay <strong>â‚¹99 Token</strong> now. Pay remaining <strong>â‚¹{doorstepDueAmount}</strong> at doorstep!
+                            Pay <strong>₹99 Token</strong> now. Pay remaining <strong>₹{doorstepDueAmount}</strong> at doorstep!
                           </p>
                         </div>
                       </button>
@@ -967,9 +967,9 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                           )}
                         </div>
                         <div>
-                          <h4 className="font-extrabold text-xs text-slate-900 dark:text-white">Full Online Payment (â‚¹{finalTotalPrice})</h4>
+                          <h4 className="font-extrabold text-xs text-slate-900 dark:text-white">Full Online Payment (₹{finalTotalPrice})</h4>
                           <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                            Pay <strong>â‚¹{finalTotalPrice}</strong> now via UPI QR. Pay <strong>â‚¹0</strong> at doorstep!
+                            Pay <strong>₹{finalTotalPrice}</strong> now via UPI QR. Pay <strong>₹0</strong> at doorstep!
                           </p>
                         </div>
                       </button>
@@ -1000,21 +1000,21 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                         <div className="space-y-1 bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs">
                           <div className="flex justify-between text-slate-600 dark:text-slate-400 font-semibold">
                             <span>Package Cost:</span>
-                            <span>â‚¹{basePrice.toFixed(2)}</span>
+                            <span>₹{basePrice.toFixed(2)}</span>
                           </div>
                           {appliedCoupon && (
                             <div className="flex justify-between font-extrabold text-emerald-600 dark:text-emerald-400">
                               <span>Coupon ({appliedCoupon.code}):</span>
-                              <span>-â‚¹{discountAmt.toFixed(2)}</span>
+                              <span>-₹{discountAmt.toFixed(2)}</span>
                             </div>
                           )}
                           <div className="flex justify-between font-black text-amber-600 dark:text-amber-400 pt-1.5 border-t border-slate-200 dark:border-slate-800">
                             <span>Pay Today (UPI):</span>
-                            <span className="text-sm font-black">â‚¹{advanceAmount.toFixed(2)}</span>
+                            <span className="text-sm font-black">₹{advanceAmount.toFixed(2)}</span>
                           </div>
                           <div className="flex justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
                             <span>Due at Doorstep:</span>
-                            <span>â‚¹{doorstepDueAmount.toFixed(2)}</span>
+                            <span>₹{doorstepDueAmount.toFixed(2)}</span>
                           </div>
                         </div>
 
@@ -1022,7 +1022,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                           href={dynamicUpiUrl}
                           className="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
                         >
-                          <Sparkles className="h-4 w-4" /> Open PhonePe / GPay (â‚¹{advanceAmount})
+                          <Sparkles className="h-4 w-4" /> Open PhonePe / GPay (₹{advanceAmount})
                         </a>
                       </div>
                     </div>
@@ -1101,21 +1101,21 @@ export const BookingForm: React.FC<BookingFormProps> = ({
             <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
               <div className="flex justify-between text-slate-600 dark:text-slate-400">
                 <span>Total Package Price:</span>
-                <span>â‚¹{lastConfirmedInvoice.servicePrice}</span>
+                <span>₹{lastConfirmedInvoice.servicePrice}</span>
               </div>
               {lastConfirmedInvoice.discountAmount ? (
                 <div className="flex justify-between font-bold text-emerald-600 dark:text-emerald-400">
                   <span>Discount Coupon ({lastConfirmedInvoice.couponCode}):</span>
-                  <span>-â‚¹{lastConfirmedInvoice.discountAmount}</span>
+                  <span>-₹{lastConfirmedInvoice.discountAmount}</span>
                 </div>
               ) : null}
               <div className="flex justify-between font-black text-amber-600 dark:text-amber-400 pt-1 border-t border-slate-200 dark:border-slate-800 text-sm">
                 <span>Paid Today (UPI Token):</span>
-                <span>â‚¹{lastConfirmedInvoice.paidAmount}</span>
+                <span>₹{lastConfirmedInvoice.paidAmount}</span>
               </div>
               <div className="flex justify-between font-bold text-slate-500 dark:text-slate-400">
                 <span>Balance Due at Doorstep:</span>
-                <span>â‚¹{lastConfirmedInvoice.dueAtDoorstep}</span>
+                <span>₹{lastConfirmedInvoice.dueAtDoorstep}</span>
               </div>
               {lastConfirmedInvoice.utrNumber && (
                 <div className="text-[10px] text-slate-400 font-medium pt-1">
@@ -1175,7 +1175,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                     {cp.code}
                   </span>
                   <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400">
-                    Flat â‚¹{cp.discount_amount} OFF
+                    Flat ₹{cp.discount_amount} OFF
                   </span>
                 </div>
                 <button

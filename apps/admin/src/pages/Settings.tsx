@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   RiCheckboxCircleFill,
   RiCloseLine,
@@ -48,7 +48,7 @@ import { Switch } from '@/components/base/switch/switch'
 import { Textarea } from '@/components/base/textarea/textarea'
 import { cx } from '@/utils/cx'
 
-// â”€â”€ Custom palette helpers â”€â”€
+// ── Custom palette helpers ──
 const shadeHex = (hex: string, amount: number) => {
   const clean = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#2196F3'
   const num = parseInt(clean.slice(1), 16)
@@ -241,7 +241,7 @@ export const Settings: React.FC = () => {
         if (Array.isArray(savedCustom) && savedCustom.length === 4 && savedCustom.every((c) => /^#[0-9a-fA-F]{6}$/.test(c))) {
           setCustomColors(savedCustom)
         } else if (tConfig?.light) {
-          // No palette saved yet â€” seed the four boxes from the DB theme config
+          // No palette saved yet — seed the four boxes from the DB theme config
           // so the UI and the saved values always come from the database.
           setCustomColors([
             tConfig.light.primary || '#2196F3',
@@ -685,7 +685,7 @@ export const Settings: React.FC = () => {
 
       // Apply locally and update page title/favicon
       applyTheme(finalConfig)
-      document.title = `${businessName.trim()} â€“ Admin Control Panel`
+      document.title = `${businessName.trim()} – Admin Control Panel`
       if (logoUrl) {
         let fav = document.querySelector("link[rel*='icon']") as HTMLLinkElement
         if (!fav) {
@@ -718,7 +718,7 @@ export const Settings: React.FC = () => {
       if (error) throw error
       const { data } = supabase.storage.from('rwash-images').getPublicUrl(path)
       setAdminAvatar(data.publicUrl)
-      showToast('Profile image uploaded â€” click Save Admin Profile', 'success')
+      showToast('Profile image uploaded — click Save Admin Profile', 'success')
     } catch (err: any) {
       showToast(err.message ?? 'Upload failed', 'error')
     } finally {
@@ -764,7 +764,7 @@ export const Settings: React.FC = () => {
             Brand, Theme, Typography &amp; SMS Control Center
           </h1>
           <p className="text-body-2-medium text-text-secondary">
-            Editing <strong className="uppercase">{platform === 'app' ? 'Android App' : 'Website'}</strong> appearance. Use the switch in the top bar to edit the other platform â€” its settings stay untouched.
+            Editing <strong className="uppercase">{platform === 'app' ? 'Android App' : 'Website'}</strong> appearance. Use the switch in the top bar to edit the other platform — its settings stay untouched.
           </p>
         </div>
 
@@ -781,7 +781,7 @@ export const Settings: React.FC = () => {
 
       <form onSubmit={handleFormSubmit} className="space-y-8">
 
-        {/* Admin profile â€” stored in its own DB table and shared by header/sidebar */}
+        {/* Admin profile — stored in its own DB table and shared by header/sidebar */}
         <div className={cardClass}>
           <div className="mb-4 flex items-center gap-2">
             <h3 className="text-caption-1-semibold uppercase tracking-wider text-text-primary">Admin Profile</h3>
@@ -822,23 +822,23 @@ export const Settings: React.FC = () => {
                 onClick={handleAdminSave}
                 disabled={adminSaving}
               >
-                {adminSaving ? 'Savingâ€¦' : 'Save Admin Profile'}
+                {adminSaving ? 'Saving…' : 'Save Admin Profile'}
               </Button>
             </div>
           </div>
         </div>
 
         {/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-            COLOR PALETTE â€” four manual hex codes with live preview
+            COLOR PALETTE — four manual hex codes with live preview
         â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */}
         <div className={cx(paddedCardClass, 'space-y-6')}>
 
-          {/* Four palette codes with a live visual preview â€” saved to the active platform in DB */}
+          {/* Four palette codes with a live visual preview — saved to the active platform in DB */}
           <div className="space-y-5 rounded-2xl border border-border-button-default bg-background-secondary-default p-5">
             <div className="border-b border-separator-border pb-3">
               <h3 className={cx(sectionTitleClass, 'text-body-medium')}>
                 <RiPaletteLine className="size-4 text-foreground-icon-secondary" aria-hidden />
-                Palette Codes â€” {platform === 'app' ? 'Android App' : 'Website'}
+                Palette Codes — {platform === 'app' ? 'Android App' : 'Website'}
               </h3>
               <p className="mt-1 text-body-2-medium text-text-secondary">
                 Type any 6-digit hex code. The preview updates instantly and the values are saved in the database for this platform only.
@@ -868,7 +868,7 @@ export const Settings: React.FC = () => {
               ))}
             </div>
 
-            {/* Live preview â€” shows exactly how the four codes work together */}
+            {/* Live preview — shows exactly how the four codes work together */}
             {(() => {
               const [brand = lightPrimary, bg = lightBg, card = lightCard, accent = lightAccent] = customColors || []
               return (

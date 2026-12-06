@@ -1,4 +1,4 @@
-﻿// Comprehensive Dynamic Theme & Appearance Engine for RWash Admin
+// Comprehensive Dynamic Theme & Appearance Engine for RWash Admin
 // Supports:
 // 1. Dynamic Colors for Every Element (Primary, Canvas BG, Card Surface, Border, Text Primary, Text Secondary, Accent/Button, Header, Sidebar)
 // 2. Dynamic Typography (Heading Font, Body Font, Font Scaling, Font Weight, Letter Spacing)
@@ -395,7 +395,7 @@ export const THEME_PRESETS: Record<string, ThemeConfig> = {
   },
 }
 
-// â”€â”€â”€ Color Utilities â”€â”€â”€
+// ─── Color Utilities ───
 
 function hexToRgb(hex: string): [number, number, number] {
   let c = (hex || '').replace('#', '')
@@ -447,7 +447,7 @@ export function generateShades(primaryHex: string, bgLightHex = '#FFFFFF', bgDar
   }
 }
 
-// â”€â”€â”€ Build Custom Theme Configuration â”€â”€â”€
+// ─── Build Custom Theme Configuration ───
 export function buildCustomConfig(
   lightPartial: Partial<ThemeColors> | string,
   bgLightOrDarkPartial?: Partial<ThemeColors> | string,
@@ -535,7 +535,7 @@ export function buildCustomConfig(
   }
 }
 
-// â”€â”€â”€ Dynamic Font Loader â”€â”€â”€
+// ─── Dynamic Font Loader ───
 export function loadGoogleFonts(headingFont: string, bodyFont: string) {
   if (typeof document === 'undefined') return
   const fonts = Array.from(new Set([headingFont, bodyFont])).filter(Boolean)
@@ -556,7 +556,7 @@ export function loadGoogleFonts(headingFont: string, bodyFont: string) {
   }
 }
 
-// â”€â”€â”€ Main Theme Applicator â”€â”€â”€
+// ─── Main Theme Applicator ───
 export const applyTheme = (themeInput: string | ThemeConfig | any, persist = true) => {
   if (typeof document === 'undefined') return
   if (!themeInput) themeInput = 'SkyBlue'
@@ -754,7 +754,7 @@ export const applyTheme = (themeInput: string | ThemeConfig | any, persist = tru
   css += `[class*="from-[#8C471E]"], [class*="from-[#BE123C]"], [class*="from-[#1D4ED8]"], [class*="from-[#047857]"], [class*="from-[#7C3AED]"], [class*="from-[#EA580C]"] { --tw-gradient-from: ${p} !important; }\n`
   css += `[class*="to-[#210E04]"], [class*="to-[#290610]"], [class*="to-[#0A0F1D]"], [class*="to-[#02180F]"] { --tw-gradient-to: ${dbg} !important; }\n`
 
-  // â”€â”€ AUTO HEX â†’ THEME MAP â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── AUTO HEX â†’ THEME MAP ──────────────────────────────────────────────────
   // Admin screens contain many legacy arbitrary-color Tailwind classes.
   // Remap them to the live DB palette in both modes so every preset reaches
   // the whole admin UI (not just the handful of selectors above).
