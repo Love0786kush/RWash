@@ -45,7 +45,7 @@ interface Coupon {
 interface Customer {
   id: string;
   name: string;
-  email: string;
+  email?: string | null;
 }
 
 export const Offers: React.FC = () => {
@@ -186,14 +186,14 @@ export const Offers: React.FC = () => {
 
       // Dispatch real-time push notification for the shared offer
       try {
-        const notiTitle = selectedCustomerId ? "Special Offer For You!" : "New Promo Code Shared!"
-        const notiMsg = selectedCustomerId
-          ? `Exclusive coupon code "${couponCodeVal}" has been assigned to you. Get ₹${newAmount} off on checkout!`
-          : `A new public offer "${couponCodeVal}" is active! Use it on checkout to get ₹${newAmount} discount.`;
-
+        // A null customer_id is the broadcast channel: every signed-in customer
+        // can read it (see the "public broadcast notification select" RLS policy).
+        const isTargeted = Boolean(selectedCustomerId)
         await supabase.from('notifications').insert({
-          title: notiTitle,
-          message: notiMsg,
+          title: isTargeted ? "Special Offer For You!" : "New Promo Code Shared!",
+          message: isTargeted
+            ? `Exclusive coupon code "${couponCodeVal}" has been assigned to you. Get ₹${newAmount} off on checkout!`
+            : `A new public offer "${couponCodeVal}" is active! Use it on checkout to get ₹${newAmount} discount.`,
           customer_id: selectedCustomerId || null,
           is_read: false
         })
@@ -296,7 +296,7 @@ export const Offers: React.FC = () => {
                 <Input
                   label="Discount Amount (₹)"
                   type="number"
-                  value={autoDiscountAmount}
+                  value={String(autoDiscountAmount)}
                   onChange={(value) => setAutoDiscountAmount(parseFloat(value) || 0)}
                   placeholder="e.g. 99"
                 />
@@ -344,7 +344,7 @@ export const Offers: React.FC = () => {
               <Input
                 label="Discount Value (₹)"
                 type="number"
-                value={newAmount}
+                value={String(newAmount)}
                 onChange={(value) => setNewAmount(parseFloat(value) || 0)}
                 placeholder="99"
               />

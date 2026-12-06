@@ -170,7 +170,10 @@ export const Dashboard: React.FC = () => {
   const handleUpdateStatus = async (id: string, newStatus: string) => {
     setUpdatingId(id)
     try {
-      const { error } = await supabase.from('bookings').update({ status: newStatus }).eq('id', id)
+      const { error } = await supabase
+        .from('bookings')
+        .update({ status: newStatus as 'Pending' | 'Confirmed' | 'Accepted' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled' })
+        .eq('id', id)
       if (error) throw error
       showToast(`Booking marked as ${newStatus}`, 'success')
       fetchDashboardData(false, true)

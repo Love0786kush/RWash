@@ -14,6 +14,7 @@ export default function Profile() {
   }, [user])
 
   async function fetchProfile() {
+    if (!user) return
     try {
       const { data, error } = await supabase
         .from('profiles')

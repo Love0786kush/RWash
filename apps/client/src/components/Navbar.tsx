@@ -159,8 +159,8 @@ export const Navbar: React.FC = () => {
               style={{ backgroundColor: 'var(--theme-btn, #8C471E)' }}
             >
               {user ? (
-                customer?.avatar_url || customer?.image_url ? (
-                  <img src={customer.avatar_url || customer.image_url || ''} alt="Profile" className="w-full h-full object-cover rounded-full" />
+                customer?.avatar_url ? (
+                  <img src={customer.avatar_url} alt="Profile" className="w-full h-full object-cover rounded-full" />
                 ) : (
                   customer?.name?.substring(0, 2).toUpperCase() || 'U'
                 )

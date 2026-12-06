@@ -103,6 +103,9 @@ export interface Booking {
   latitude?: number | null
   longitude?: number | null
   notes?: string | null
+  customer_name?: string | null
+  customer_phone?: string | null
+  customer_email?: string | null
   coupon_code?: string | null
   base_amount: number
   discount_amount: number
@@ -252,19 +255,23 @@ export interface FcmToken {
 
 export interface AppNotification {
   id: string
-  customer_id: string
+  customer_id: string | null
   title: string
-  body: string
-  image_url?: string | null
-  deep_link: string
-  type: 'General' | 'Booking' | 'Offer' | 'Payment' | 'Review' | 'System'
+  message: string
   is_read: boolean
-  read_at?: string | null
   created_at: string
 }
 
 export interface Settings {
   id: number
+  business_name?: string | null
+  social_links?: Record<string, any> | null
+  phone_number?: string | null
+  whatsapp_support_number?: string | null
+  auto_new_user_discount_enabled?: boolean | null
+  auto_new_user_discount_amount?: number | null
+  email?: string | null
+  working_hours?: string | null
   shop_name: string
   tagline?: string | null
   logo_url?: string | null
@@ -284,28 +291,123 @@ export interface Settings {
   updated_at: string
 }
 
+export interface AdminUiSettings {
+  admin_id: string
+  display_name: string
+  avatar_url: string | null
+  updated_at?: string
+}
+
+export interface SecureSetting {
+  key: string
+  value: string
+  updated_at?: string
+}
+
+export interface NotificationCampaignLog {
+  id: string
+  campaign_id: string
+  event: 'sent' | 'failed' | 'clicked'
+  platform: string
+  user_id?: string | null
+  token_hint?: string | null
+  detail?: string | null
+  created_at: string
+}
+
+interface Relationship {
+  foreignKeyName: string
+  columns: string[]
+  isOneToOne?: boolean
+  referencedRelation: string
+  referencedColumns: string[]
+}
+
+/**
+ * Supabase's client expects every table to expose Row, Insert, Update and
+ * Relationships. Deriving Insert/Update from Row keeps the hand-maintained
+ * schema usable without a codegen step, while Relationships lets embedded
+ * selects (e.g. `bookings?select=*,services(*)`) resolve to real types.
+ */
+// Interfaces (unlike type aliases) do not satisfy Supabase's
+// `Row: Record<string, unknown>` constraint. Mapping the keys converts each
+// interface into a type literal without losing its fields.
+type TableRow<Row> = { [K in keyof Row]: Row[K] }
+
+type TableDef<Row, Rels extends Relationship[] = []> = {
+  Row: TableRow<Row>
+  Insert: Partial<TableRow<Row>>
+  Update: Partial<TableRow<Row>>
+  Relationships: Rels
+}
+
 export interface Database {
   public: {
     Tables: {
-      profiles: { Row: Profile }
-      admins: { Row: Admin }
-      customers: { Row: Customer }
-      workers: { Row: Worker }
-      vehicles: { Row: Vehicle }
-      services: { Row: Service }
-      service_categories: { Row: ServiceCategory }
-      bookings: { Row: Booking }
-      reviews: { Row: Review }
-      payments: { Row: Payment }
-      subscription_plans: { Row: SubscriptionPlan }
-      subscriptions: { Row: Subscription }
-      banners: { Row: Banner }
-      coupons: { Row: Coupon }
-      notification_campaigns: { Row: NotificationCampaign }
-      user_fcm_tokens: { Row: FcmToken }
-      notifications: { Row: AppNotification }
-      settings: { Row: Settings }
+      profiles: TableDef<Profile>
+      admins: TableDef<Admin>
+      customers: TableDef<Customer>
+      workers: TableDef<Worker>
+      vehicles: TableDef<Vehicle>
+      services: TableDef<Service>
+      service_categories: TableDef<ServiceCategory>
+      bookings: TableDef<Booking, [
+        {
+          foreignKeyName: 'bookings_service_id_fkey'
+          columns: ['service_id']
+          referencedRelation: 'services'
+          referencedColumns: ['id']
+        },
+        {
+          foreignKeyName: 'bookings_customer_id_fkey'
+          columns: ['customer_id']
+          referencedRelation: 'customers'
+          referencedColumns: ['id']
+        },
+        {
+          foreignKeyName: 'bookings_worker_id_fkey'
+          columns: ['worker_id']
+          referencedRelation: 'workers'
+          referencedColumns: ['id']
+        },
+        {
+          foreignKeyName: 'bookings_vehicle_id_fkey'
+          columns: ['vehicle_id']
+          referencedRelation: 'vehicles'
+          referencedColumns: ['id']
+        },
+      ]>
+      reviews: TableDef<Review>
+      payments: TableDef<Payment>
+      subscription_plans: TableDef<SubscriptionPlan>
+      subscriptions: TableDef<Subscription, [
+        {
+          foreignKeyName: 'subscriptions_plan_id_fkey'
+          columns: ['plan_id']
+          referencedRelation: 'subscription_plans'
+          referencedColumns: ['id']
+        },
+        {
+          foreignKeyName: 'subscriptions_customer_id_fkey'
+          columns: ['customer_id']
+          referencedRelation: 'customers'
+          referencedColumns: ['id']
+        },
+      ]>
+      banners: TableDef<Banner>
+      coupons: TableDef<Coupon>
+      notification_campaigns: TableDef<NotificationCampaign>
+      notification_campaign_logs: TableDef<NotificationCampaignLog>
+      user_fcm_tokens: TableDef<FcmToken>
+      notifications: TableDef<AppNotification>
+      settings: TableDef<Settings>
+      admin_ui_settings: TableDef<AdminUiSettings>
+      secure_settings: TableDef<SecureSetting>
     }
+    Views: Record<never, never>
+    Functions: Record<never, never>
+    Enums: Record<never, never>
+    CompositeTypes: Record<never, never>
   }
 }
 

@@ -211,7 +211,7 @@ export const Subscriptions: React.FC = () => {
     try {
       const { error } = await supabase
         .from('subscriptions')
-        .update({ status: newStatus })
+        .update({ status: newStatus as 'Active' | 'Cancelled' | 'Expired' | 'Suspended' | 'Pending' })
         .eq('id', id)
 
       if (error) throw error
@@ -268,7 +268,7 @@ export const Subscriptions: React.FC = () => {
       const payload = {
         name: planName.trim(),
         price: parseFloat(planPrice),
-        billing_cycle: billingCycle,
+        billing_cycle: billingCycle as 'Monthly' | 'Quarterly' | 'Yearly',
         offer_tag: offerTag.trim() || null,
         features: featuresArray,
         popular: isPopular,

@@ -9,19 +9,19 @@ import { Header } from './components/Header'
 import { FullPageSpinner } from './components/Spinner'
 import { useAdminAuth } from './hooks/useAdminAuth'
 
-// Admin Pages
-import { Login } from './pages/Login'
-import { Dashboard } from './pages/Dashboard'
-import { Bookings } from './pages/Bookings'
-import { Services } from './pages/Services'
-import { Categories } from './pages/Categories'
-import { Customers } from './pages/Customers'
-import { Banners } from './pages/Banners'
-import { Settings } from './pages/Settings'
-import { Reports } from './pages/Reports'
-import { Subscriptions } from './pages/Subscriptions'
-import { Offers } from './pages/Offers'
-import { Campaigns } from './pages/Campaigns'
+// Admin Pages (lazy: each route ships as its own chunk)
+const Login = React.lazy(() => import('./pages/Login').then((m) => ({ default: m.Login })))
+const Dashboard = React.lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })))
+const Bookings = React.lazy(() => import('./pages/Bookings').then((m) => ({ default: m.Bookings })))
+const Services = React.lazy(() => import('./pages/Services').then((m) => ({ default: m.Services })))
+const Categories = React.lazy(() => import('./pages/Categories').then((m) => ({ default: m.Categories })))
+const Customers = React.lazy(() => import('./pages/Customers').then((m) => ({ default: m.Customers })))
+const Banners = React.lazy(() => import('./pages/Banners').then((m) => ({ default: m.Banners })))
+const Settings = React.lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })))
+const Reports = React.lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })))
+const Subscriptions = React.lazy(() => import('./pages/Subscriptions').then((m) => ({ default: m.Subscriptions })))
+const Offers = React.lazy(() => import('./pages/Offers').then((m) => ({ default: m.Offers })))
+const Campaigns = React.lazy(() => import('./pages/Campaigns').then((m) => ({ default: m.Campaigns })))
 
 const ProtectedLayout: React.FC = () => {
   const { user, loading } = useAuth()
@@ -152,6 +152,7 @@ const AppContent: React.FC = () => {
   }
 
   return (
+    <React.Suspense fallback={<FullPageSpinner />}>
     <Routes>
       <Route
         path="/login"
@@ -175,6 +176,7 @@ const AppContent: React.FC = () => {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </React.Suspense>
   )
 }
 

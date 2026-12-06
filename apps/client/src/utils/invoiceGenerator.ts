@@ -42,11 +42,11 @@ function sanitizeInvoice(data: InvoiceData): InvoiceData {
   const copy: InvoiceData = { ...data }
   for (const key of STRING_FIELDS) {
     const value = copy[key]
-    if (typeof value === 'string') (copy as Record<string, unknown>)[key] = escapeHtml(value)
+    if (typeof value === 'string') (copy as unknown as Record<string, unknown>)[key] = escapeHtml(value)
   }
   for (const key of NUMBER_FIELDS) {
     const value = copy[key]
-    if (value !== undefined) (copy as Record<string, unknown>)[key] = Number.isFinite(Number(value)) ? Number(value) : 0
+    if (value !== undefined) (copy as unknown as Record<string, unknown>)[key] = Number.isFinite(Number(value)) ? Number(value) : 0
   }
   return copy
 }

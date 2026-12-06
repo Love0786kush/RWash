@@ -88,8 +88,8 @@ const CustomColorField: React.FC<{ label: string; value: string; onChange: (v: s
       </div>
       <div className="flex items-center gap-2">
         <ColorWell
-          color={value}
-          onChange={(color) => onChange(color)}
+          value={value}
+          onChange={(color) => onChange(color ? color.toString('hex') : value)}
           aria-label={label}
           wellClassName="size-10 rounded-xl"
         />
@@ -711,7 +711,7 @@ export const Settings: React.FC = () => {
     }
     setUploadingAvatar(true)
     try {
-      const { file: compressed } = await compressImage(file, { maxWidth: 320, maxHeight: 320, maxSizeMB: 0.3 })
+      const compressed = await compressImage(file, { maxWidth: 320, maxHeight: 320, maxSizeMB: 0.3 })
       const ext = compressed.name.split('.').pop() || 'webp'
       const path = `avatars/admin_${Date.now()}.${ext}`
       const { error } = await supabase.storage.from('rwash-images').upload(path, compressed, { contentType: compressed.type, upsert: true })
@@ -912,14 +912,15 @@ export const Settings: React.FC = () => {
                   <span className={labelClass}>Primary Brand Color</span>
                   <div className="flex items-center gap-2">
                     <ColorWell
-                      color={lightPrimary}
+                      value={lightPrimary}
                       aria-label="Primary Brand Color"
                       wellClassName="size-9 rounded-xl"
                       onChange={(color) => {
+                        const hex = color ? color.toString('hex') : lightPrimary
                         setThemePreset('Custom')
-                        setLightPrimary(color)
-                        setLightBtn(color)
-                        applyLivePreview({ light: { ...getCurrentConfig().light, primary: color, btn: color } })
+                        setLightPrimary(hex)
+                        setLightBtn(hex)
+                        applyLivePreview({ light: { ...getCurrentConfig().light, primary: hex, btn: hex } })
                       }}
                     />
                     <Input
@@ -940,12 +941,13 @@ export const Settings: React.FC = () => {
                   <span className={labelClass}>Button Text Color</span>
                   <div className="flex items-center gap-2">
                     <ColorWell
-                      color={lightBtnText}
+                      value={lightBtnText}
                       aria-label="Button Text Color"
                       wellClassName="size-9 rounded-xl"
                       onChange={(color) => {
-                        setLightBtnText(color)
-                        applyLivePreview({ light: { ...getCurrentConfig().light, btnText: color } })
+                        const hex = color ? color.toString('hex') : lightBtnText
+                        setLightBtnText(hex)
+                        applyLivePreview({ light: { ...getCurrentConfig().light, btnText: hex } })
                       }}
                     />
                     <span className="font-mono text-body-2-semibold text-text-secondary">{lightBtnText}</span>
@@ -956,13 +958,14 @@ export const Settings: React.FC = () => {
                   <span className={labelClass}>Page Background</span>
                   <div className="flex items-center gap-2">
                     <ColorWell
-                      color={lightBg}
+                      value={lightBg}
                       aria-label="Page Background"
                       wellClassName="size-9 rounded-xl"
                       onChange={(color) => {
+                        const hex = color ? color.toString('hex') : lightBg
                         setThemePreset('Custom')
-                        setLightBg(color)
-                        applyLivePreview({ light: { ...getCurrentConfig().light, bg: color } })
+                        setLightBg(hex)
+                        applyLivePreview({ light: { ...getCurrentConfig().light, bg: hex } })
                       }}
                     />
                     <Input
@@ -1009,11 +1012,12 @@ export const Settings: React.FC = () => {
                       <div key={item.label} className="space-y-1">
                         <span className={labelClass}>{item.label}</span>
                         <ColorWell
-                          color={item.value}
+                          value={item.value}
                           aria-label={item.label}
                           onChange={(color) => {
-                            item.set(color)
-                            applyLivePreview({ light: { ...getCurrentConfig().light, [item.key]: color } })
+                            const hex = color ? color.toString('hex') : item.value
+                            item.set(hex)
+                            applyLivePreview({ light: { ...getCurrentConfig().light, [item.key]: hex } })
                           }}
                         />
                       </div>
@@ -1356,7 +1360,7 @@ export const Settings: React.FC = () => {
               <InputBase
                 type={showApiKey ? 'text' : 'password'}
                 placeholder="Cloudflare Turnstile secret key"
-                inputDir="ltr"
+                dir="ltr"
               />
             </TextField>
           </div>

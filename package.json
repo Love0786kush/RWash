@@ -10,9 +10,21 @@
     "dev:client": "npm run dev --prefix apps/client",
     "build:admin": "npm run build --prefix apps/admin",
     "build:client": "npm run build --prefix apps/client",
+    "typecheck:admin": "npm run typecheck --prefix apps/admin",
+    "typecheck:client": "npm run typecheck --prefix apps/client",
+    "typecheck": "npm run typecheck:client && npm run typecheck:admin",
+    "lint": "npm run lint --prefix apps/client && npm run lint --prefix apps/admin",
     "test:client": "npm run test --prefix apps/client",
     "test:admin": "npm run test --prefix apps/admin",
-    "test": "npm run test:client && npm run test:admin"
+    "test": "npm run test:client && npm run test:admin",
+    "build": "npm run build:client && npm run build:admin"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
 

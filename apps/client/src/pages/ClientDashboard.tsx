@@ -144,8 +144,8 @@ export const ClientDashboard: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {customer?.avatar_url || customer?.image_url ? (
-              <img src={customer.avatar_url || customer.image_url || ''} alt="Avatar" className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-slate-800" />
+            {customer?.avatar_url ? (
+              <img src={customer.avatar_url} alt="Avatar" className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-slate-800" />
             ) : (
               <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center text-sm font-bold">
                 {customer?.name?.substring(0, 2).toUpperCase() || 'CU'}

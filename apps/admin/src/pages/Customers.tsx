@@ -172,6 +172,8 @@ export const Customers: React.FC = () => {
       const { data, error } = await query.order('created_at', { ascending: false })
 
       if (error) {
+        // Legacy bookings may have been created before customer_id was linked,
+        // so fall back to matching the (optional) email on the booking itself.
         if (customer.email) {
           const fallbackRes = await supabase
             .from('bookings')

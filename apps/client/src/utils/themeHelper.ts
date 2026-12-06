@@ -11,6 +11,7 @@ export interface ThemeColors {
   textSecondary: string;
   accent: string;
   btn: string;
+  btnText?: string;
   headerBg?: string;
   sidebarBg?: string;
 }

@@ -30,7 +30,7 @@ export const ClientProfile: React.FC = () => {
       setPhone(customer.phone || '')
       setAddress(customer.address || '')
       setCity(customer.city || '')
-      setImageUrl(customer.avatar_url || customer.image_url || '')
+      setImageUrl(customer.avatar_url || '')
     } else if (user) {
       setName(user.user_metadata?.full_name || '')
     }

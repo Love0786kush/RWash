@@ -11,27 +11,27 @@ import { FullPageSpinner } from './components/Spinner'
 import { Car } from 'lucide-react'
 import { CookieConsent } from './components/CookieConsent'
 
-// Public pages
+// Landing page stays eager for the fastest first paint.
 import { Home } from './pages/Home'
-import { PublicServices } from './pages/PublicServices'
-import { PublicBooking } from './pages/PublicBooking'
-import { PublicAbout } from './pages/PublicAbout'
-import { PublicContact } from './pages/PublicContact'
-import { PrivacyPolicy } from './pages/PrivacyPolicy'
-import { TermsConditions } from './pages/TermsConditions'
 
-// Client Auth & Dashboard Pages
-import { ClientLogin } from './pages/ClientLogin'
-import { ClientSignup } from './pages/ClientSignup'
-import { ClientSetupProfile } from './pages/ClientSetupProfile'
-import { ResetPassword } from './pages/ResetPassword'
-import { ClientDashboard } from './pages/ClientDashboard'
-import { ClientBookings } from './pages/ClientBookings'
-import { ClientVehicles } from './pages/ClientVehicles'
-import { ClientProfile } from './pages/ClientProfile'
-import { ClientPackages } from './pages/ClientPackages'
-import { ClientBookNow } from './pages/ClientBookNow'
-import { ClientSubscriptions } from './pages/ClientSubscriptions'
+// Every other route is lazy-loaded so the entry bundle stays small.
+const PublicServices = React.lazy(() => import('./pages/PublicServices').then((m) => ({ default: m.PublicServices })))
+const PublicBooking = React.lazy(() => import('./pages/PublicBooking').then((m) => ({ default: m.PublicBooking })))
+const PublicAbout = React.lazy(() => import('./pages/PublicAbout').then((m) => ({ default: m.PublicAbout })))
+const PublicContact = React.lazy(() => import('./pages/PublicContact').then((m) => ({ default: m.PublicContact })))
+const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy').then((m) => ({ default: m.PrivacyPolicy })))
+const TermsConditions = React.lazy(() => import('./pages/TermsConditions').then((m) => ({ default: m.TermsConditions })))
+const ClientLogin = React.lazy(() => import('./pages/ClientLogin').then((m) => ({ default: m.ClientLogin })))
+const ClientSignup = React.lazy(() => import('./pages/ClientSignup').then((m) => ({ default: m.ClientSignup })))
+const ClientSetupProfile = React.lazy(() => import('./pages/ClientSetupProfile').then((m) => ({ default: m.ClientSetupProfile })))
+const ResetPassword = React.lazy(() => import('./pages/ResetPassword').then((m) => ({ default: m.ResetPassword })))
+const ClientDashboard = React.lazy(() => import('./pages/ClientDashboard').then((m) => ({ default: m.ClientDashboard })))
+const ClientBookings = React.lazy(() => import('./pages/ClientBookings').then((m) => ({ default: m.ClientBookings })))
+const ClientVehicles = React.lazy(() => import('./pages/ClientVehicles').then((m) => ({ default: m.ClientVehicles })))
+const ClientProfile = React.lazy(() => import('./pages/ClientProfile').then((m) => ({ default: m.ClientProfile })))
+const ClientPackages = React.lazy(() => import('./pages/ClientPackages').then((m) => ({ default: m.ClientPackages })))
+const ClientBookNow = React.lazy(() => import('./pages/ClientBookNow').then((m) => ({ default: m.ClientBookNow })))
+const ClientSubscriptions = React.lazy(() => import('./pages/ClientSubscriptions').then((m) => ({ default: m.ClientSubscriptions })))
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -290,6 +290,7 @@ const AppContent: React.FC = () => {
   }
 
   return (
+    <React.Suspense fallback={<FullPageSpinner />}>
     <Routes>
       {/* Public Pages */}
       <Route
@@ -454,6 +455,7 @@ const AppContent: React.FC = () => {
       {/* Catch-all redirect to Home */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </React.Suspense>
   )
 }
 

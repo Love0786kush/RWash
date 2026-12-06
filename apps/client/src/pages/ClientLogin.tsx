@@ -199,16 +199,18 @@ export const ClientLogin: React.FC = () => {
 
   // Load brand details
   useEffect(() => {
-    supabase
+    void supabase
       .from('public_settings')
       .select('logo_url, business_name, social_links')
       .maybeSingle()
-      .then(({ data }) => {
-        if (data?.logo_url) setLogoUrl(data.logo_url)
-        if (data?.business_name) setBusinessName(data.business_name)
-        setCaptchaSiteKey((data?.social_links as any)?.captcha?.site_key || '')
-      })
-      .catch(() => {})
+      .then(
+        ({ data }) => {
+          if (data?.logo_url) setLogoUrl(data.logo_url)
+          if (data?.business_name) setBusinessName(data.business_name)
+          setCaptchaSiteKey((data?.social_links as any)?.captcha?.site_key || '')
+        },
+        () => {},
+      )
   }, [])
 
   // â”€â”€â”€ 1. Email + Password Login (Direct â€” no secondary OTP) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

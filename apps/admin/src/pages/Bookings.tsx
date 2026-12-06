@@ -109,7 +109,7 @@ export const Bookings: React.FC = () => {
         `, { count: 'exact' })
         
       if (selectedStatus !== 'All') {
-        query = query.eq('status', selectedStatus)
+        query = query.eq('status', selectedStatus as Booking['status'])
       }
 
       const ordered = query.order('created_at', { ascending: false })
@@ -224,8 +224,10 @@ export const Bookings: React.FC = () => {
 
         // Push FCM to the customer for every status change.
         try {
-          const { data: customerRow } = await supabase
-            .from('customers').select('user_id').eq('id', bookingDetail?.customer_id).maybeSingle()
+          const customerId = bookingDetail?.customer_id
+          const { data: customerRow } = customerId
+            ? await supabase.from('customers').select('user_id').eq('id', customerId).maybeSingle()
+            : { data: null }
           if (customerRow?.user_id) {
             await notificationService.sendNotification({
               type: 'user',

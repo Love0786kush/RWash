@@ -13,7 +13,7 @@ export const bookingService = {
   },
 
   async updateStatus(id: string, status: Booking['status']): Promise<void> {
-    const updatePayload: Record<string, any> = { status }
+    const updatePayload: Partial<Booking> = { status }
     if (status === 'Completed') {
       updatePayload.completed_at = new Date().toISOString()
       updatePayload.payment_status = 'Paid'

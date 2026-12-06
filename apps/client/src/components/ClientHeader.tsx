@@ -253,9 +253,9 @@ export const ClientHeader: React.FC<HeaderProps> = ({ onMenuClick }) => {
 
           {/* User profile capsule */}
           <div className="flex items-center gap-2 border-l border-slate-100 dark:border-neutral-900 pl-3">
-            {customer?.avatar_url || customer?.image_url ? (
+            {customer?.avatar_url ? (
               <img
-                src={customer.avatar_url || customer.image_url || ''}
+                src={customer.avatar_url}
                 alt="Avatar"
                 className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-neutral-800"
               />
