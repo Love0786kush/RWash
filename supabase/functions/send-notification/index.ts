@@ -11,7 +11,7 @@ const DEFAULT_ORIGINS = [
   'http://localhost:5174',
   'http://127.0.0.1:5173',
   'http://127.0.0.1:5174',
-  'https://rwash.com',
+  'https://rwash.pages.dev', 'https://www.rwash.pages.dev', 'https://rwash-admin.pages.dev', 'https://rwash.com',
   'https://www.rwash.com',
   'https://rwash.in',
   'https://www.rwash.in',
@@ -319,7 +319,7 @@ async function sendTokens(
       } catch (err: any) {
         failed++
         const msg = err?.message || ''
-        if (msg.includes('UNREGISTERED') || msg.includes('NOT_FOUND')) invalid.push(token)
+        if (/UNREGISTERED|NotRegistered|NOT_FOUND/.test(msg)) invalid.push(token)
         logs.push({ event: 'failed', token_hint, detail: msg.slice(0, 300) })
       }
     }))
@@ -364,7 +364,7 @@ function payload(
       notification: {
         ...(sound ? { sound: 'default', default_sound: true } : {}),
         default_vibrate_timings: vibration,
-        channel_id: 'rwash_bookings',
+        channel_id: 'rwash_rich_fcm_channel_v3', // must exist in the app, or Android shows it silently
         notification_priority: priority === 'High' ? 'PRIORITY_MAX' : 'PRIORITY_DEFAULT',
         ...(sub ? { ticker: sub } : {}),
       },

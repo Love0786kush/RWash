@@ -11,7 +11,7 @@ const DEFAULT_ORIGINS = [
   'http://localhost:5174',
   'http://127.0.0.1:5173',
   'http://127.0.0.1:5174',
-  'https://rwash.com',
+  'https://rwash.pages.dev', 'https://www.rwash.pages.dev', 'https://rwash-admin.pages.dev', 'https://rwash.com',
   'https://www.rwash.com',
   'https://rwash.in',
   'https://www.rwash.in',
@@ -176,7 +176,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         notification: {
           sound: 'default',
           default_sound: true,
-          channel_id: 'rwash_bookings',
+          channel_id: 'rwash_bookings_v3',
           notification_priority: 'PRIORITY_MAX',
         },
       },
