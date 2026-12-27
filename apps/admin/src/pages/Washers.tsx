@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useToast } from '../context/ToastContext'
 import { Modal } from '../components/Modal'
+import { WasherMessage } from '../components/WasherMessage'
 import { WasherMoney } from '../components/WasherMoney'
 import { Button } from '@/components/base/buttons/button'
 import { Chip } from '@/components/base/badges/chip'
@@ -99,6 +100,7 @@ export const Washers: React.FC = () => {
         ))}
       </ul>
 
+      {washers && washers.length > 0 && <WasherMessage washers={washers} />}
       {washers && <WasherMoney washers={washers} />}
 
       <Modal

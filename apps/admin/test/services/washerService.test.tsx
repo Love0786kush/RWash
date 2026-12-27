@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { bookingStart, deviceText, failedOffers, offerText, washerError, toPaise, washerService, withoutWasher, type JobOffer, type OpenBooking, type WasherChoice } from '../../src/services/washerService'
 import { WasherPanel } from '../../src/components/WasherPanel'
 import { WasherMoney } from '../../src/components/WasherMoney'
+import { messageState, WasherMessage } from '../../src/components/WasherMessage'
 import { Devices } from '../../src/pages/Devices'
 
 vi.mock('../../src/lib/supabase', () => ({ supabase: {} }))
@@ -69,6 +70,36 @@ describe('Devices', () => {
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0][0].id).toBe('c1')
     expect(await screen.findByText(/app was removed/)).toBeTruthy()
+  })
+})
+
+describe('WasherMessage', () => {
+  it('asks before it writes to everybody', async () => {
+    cleanup()
+    vi.restoreAllMocks()
+    const send = vi.spyOn(washerService, 'message').mockResolvedValue(1)
+    vi.spyOn(washerService, 'messages').mockResolvedValue([])
+    const upload = vi.spyOn(washerService, 'uploadPicture').mockResolvedValue('https://x/photo.webp')
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<WasherMessage washers={[{ id: 'w1', name: 'Asha', phone: null, is_active: true, on_duty: true, last_seen_at: null }]} />)
+    await userEvent.type(screen.getByLabelText('Title'), 'Meeting')
+    await userEvent.type(screen.getByLabelText('Message'), 'Come at 9')
+    await userEvent.selectOptions(screen.getByLabelText('To'), 'all')
+    await userEvent.upload(screen.getByLabelText('Photo (optional)'), new File(['x'], 'a.png', { type: 'image/png' }))
+    await userEvent.click(screen.getByText('Send message'))
+    expect(send).not.toHaveBeenCalled()
+    expect(upload).not.toHaveBeenCalled()
+    confirm.mockReturnValue(true)
+    await userEvent.click(screen.getByText('Send message'))
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(null, 'Meeting', 'Come at 9', 'https://x/photo.webp'))
+  })
+
+  it('says what happened to a message', () => {
+    const m = { read_at: null, phones: 1, sent: 0, failed: 0 }
+    expect(messageState(m)).toBe('Waiting to be sent')
+    expect(messageState({ ...m, sent: 1 })).toMatch(/not read yet/)
+    expect(messageState({ ...m, failed: 1 })).toMatch(/Could not/)
+    expect(messageState({ ...m, phones: 0 })).toMatch(/No phone/)
   })
 })
 

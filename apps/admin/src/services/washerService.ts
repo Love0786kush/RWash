@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { compressImageWithStats } from '../utils/imageCompressor'
 
 // The washer tables and functions are newer than the generated Database types.
 const db = supabase as unknown as SupabaseClient
@@ -29,6 +30,10 @@ export interface OpenBooking {
   job_assignments: { stage: string } | { stage: string }[] | null
 }
 
+export interface SentMessage {
+  id: number; washer: string; title: string; body: string; image: string | null; created_at: string
+  read_at: string | null; phones: number; sent: number; failed: number
+}
 export interface PushDevice {
   app: 'customer' | 'partner'; id: string; name: string | null; kind: string; model: string | null
   version: string | null; seen_at: string
@@ -50,6 +55,8 @@ const ERRORS: Record<string, string> = {
   WEAK_PASSWORD: 'The password needs 8 to 72 characters.',
   PASSWORD_NOT_SAVED: 'The washer was saved, but the password was not accepted. Try a stronger one.',
   ALREADY_DONE: 'Someone already answered this.',
+  BAD_PICTURE: 'This photo cannot be used. Please choose it again.',
+  BAD_MESSAGE: 'Write a title (up to 80 characters) and a message (up to 500).',
   BAD_AMOUNT: 'Enter a correct amount.',
   NOT_ALLOWED: 'Only office staff can do this.',
   WASHER_NOT_FOUND: 'This washer is switched off or was removed.',
@@ -183,6 +190,19 @@ export const washerService = {
     db.from('washer_leaves').select('washer_id, leave_date, reason, status, staff(name)')
       .gte('leave_date', indiaToday()).order('leave_date')),
 
+  /** null sends to every active washer. Returns how many washers it was written for. */
+  message: (washer: string | null, title: string, body: string, image: string | null = null) =>
+    rpc<number>('admin_message_washers', { p_washer: washer, p_title: title, p_body: body, p_image: image }),
+  messages: () => rpc<SentMessage[]>('admin_washer_messages', {}),
+  /** Shrinks the photo and puts it in the public bucket. Returns its address. */
+  async uploadPicture(file: File): Promise<string> {
+    if (!file.type.startsWith('image/')) throw new Error('BAD_PICTURE')
+    const { file: small } = await compressImageWithStats(file, { maxWidth: 1200, maxHeight: 800, maxSizeMB: 0.95 })
+    const path = `campaigns/washer_${Date.now()}.${(small.name.split('.').pop() || 'webp').replace(/[^a-z0-9]/gi, '')}`
+    const { error } = await supabase.storage.from('rwash-images').upload(path, small, { contentType: small.type })
+    if (error) throw new Error('SAVE_FAILED')
+    return supabase.storage.from('rwash-images').getPublicUrl(path).data.publicUrl
+  },
   documents: () => rows<WasherDocument>(
     db.from('staff_documents').select('id, staff_id, doc_type, storage_path, status, review_note, created_at, staff(name)')
       .in('status', ['uploaded', 'pending_review']).order('created_at')),
