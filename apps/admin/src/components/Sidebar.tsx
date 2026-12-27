@@ -6,6 +6,8 @@ import {
   RiCarLine,
   RiPriceTag3Line,
   RiTeamLine,
+  RiUserStarLine,
+  RiSmartphoneLine,
   RiShieldCheckLine,
   RiSparkling2Line,
   RiImageLine,
@@ -35,6 +37,8 @@ interface SidebarProps {
 const menuItems: { name: string; path: string; icon: NavIcon }[] = [
   { name: 'Dashboard', path: '/', icon: RiDashboardLine },
   { name: 'Bookings', path: '/bookings', icon: RiCalendarLine },
+  { name: 'Washers', path: '/washers', icon: RiUserStarLine },
+  { name: 'Devices', path: '/devices', icon: RiSmartphoneLine },
   { name: 'Services', path: '/services', icon: RiCarLine },
   { name: 'Categories', path: '/categories', icon: RiPriceTag3Line },
   { name: 'Customers', path: '/customers', icon: RiTeamLine },

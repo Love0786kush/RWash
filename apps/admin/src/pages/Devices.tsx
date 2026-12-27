@@ -1,0 +1,76 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { Button } from '@/components/base/buttons/button'
+import { Chip } from '@/components/base/badges/chip'
+import { deviceText, washerError, washerService, type PushDevice } from '../services/washerService'
+
+const card = 'rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
+
+/** Every device that can get notifications, with one test button each. */
+export const Devices: React.FC = () => {
+  const [devices, setDevices] = useState<PushDevice[] | null>(null)
+  const [error, setError] = useState('')
+  const [results, setResults] = useState<Record<string, { ok: boolean; text: string } | 'busy'>>({})
+
+  const load = useCallback(async () => {
+    try {
+      setDevices(await washerService.devices()); setError('')
+    } catch (e) {
+      setError(washerError(e))
+    }
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  const test = async (d: PushDevice) => {
+    setResults((r) => ({ ...r, [d.id]: 'busy' }))
+    try {
+      await washerService.testDevice(d)
+      const at = new Date().toLocaleTimeString('en-IN', { timeStyle: 'short' })
+      setResults((r) => ({ ...r, [d.id]: { ok: true, text: `Sent to Firebase at ${at}. Check the device.` } }))
+    } catch (e) {
+      setResults((r) => ({ ...r, [d.id]: { ok: false, text: washerError(e) } }))
+    }
+  }
+
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-title-1-semibold text-text-primary">Devices</h1>
+          <p className="text-body-regular text-text-secondary">Phones and browsers registered for notifications. A test goes only to that one device.</p>
+        </div>
+        <Button variant="secondary" onClick={load}>Refresh</Button>
+      </div>
+      {error && <div role="alert" className="rounded-2xl bg-status-rose-background p-4 text-status-rose-text">{error}</div>}
+      {!devices && !error && <p className="text-text-secondary">Loading…</p>}
+      {devices && (['partner', 'customer'] as const).map((app) => {
+        const list = devices.filter((d) => d.app === app)
+        return (
+          <section key={app} className="flex flex-col gap-3">
+            <h2 className="text-title-3-semibold text-text-primary">{app === 'partner' ? 'RWash Partner app' : 'RWash customer app and website'} ({list.length})</h2>
+            {list.length === 0 && <p className="text-body-regular text-text-secondary">No device yet. It appears after someone logs in and opens the app.</p>}
+            <ul className="flex flex-col gap-3">
+              {list.map((d) => {
+                const result = results[d.id]
+                return (
+                  <li key={d.id} className={`${card} flex flex-wrap items-center gap-3`}>
+                    <span className="min-w-48 flex-1">
+                      <span className="block text-body-medium text-text-primary">{d.name ?? 'No name'} · {deviceText(d)}</span>
+                      <span className="block text-body-2-medium text-text-secondary">
+                        {d.version && `App ${d.version} · `}last seen {new Date(d.seen_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                      </span>
+                      {result && result !== 'busy' && (
+                        <span role="status" className={`block text-body-2-medium ${result.ok ? 'text-text-primary' : 'text-status-rose-text'}`}>{result.text}</span>
+                      )}
+                    </span>
+                    <Chip variant="caption" color="neutral">{d.kind === 'web' ? 'Website' : 'App'}</Chip>
+                    <Button size="small" disabled={result === 'busy'} onClick={() => test(d)}>Send test</Button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )
+      })}
+    </div>
+  )
+}

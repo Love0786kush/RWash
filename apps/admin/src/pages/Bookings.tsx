@@ -25,6 +25,7 @@ import {
   TableRow,
 } from '@/components/base/table/table'
 import { cx } from '@/utils/cx'
+import { WasherPanel } from '../components/WasherPanel'
 import { playNewBookingAlertSound, requestNotificationPermission, triggerDesktopNotification } from '../utils/audioAlert'
 import { downloadInvoicePDF, InvoiceData } from '../utils/invoiceGenerator'
 import { sendBookingConfirmationEmail, sendBookingStatusUpdateEmail } from '../utils/emailService'
@@ -508,10 +509,9 @@ export const Bookings: React.FC = () => {
                             <IconButton
                               icon={RiUserLine}
                               size="small"
-                              aria-label="Assign detailer"
-                              title="Assign Detailer"
-                              disabled={updatingId === booking.id}
-                              onClick={() => updateBookingStatus(booking.id, 'Assigned')}
+                              aria-label="Select washer"
+                              title="Select washer"
+                              onClick={() => setSelectedBooking(booking)}
                             />
                           )}
                           {booking.status === 'Assigned' && (
@@ -703,6 +703,8 @@ export const Bookings: React.FC = () => {
               </div>
             </div>
 
+            <WasherPanel bookingId={selectedBooking.id} status={selectedBooking.status} />
+
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-separator-border pt-4">
               <span className="text-body-2-medium text-text-tertiary">
                 Received on {new Date(selectedBooking.created_at).toLocaleDateString()}
@@ -738,14 +740,6 @@ export const Bookings: React.FC = () => {
                       onClick={() => updateBookingStatus(selectedBooking.id, 'Cancelled')}
                     >
                       Cancel Booking
-                    </Button>
-                    <Button
-                      variant="primary"
-                      size="small"
-                      disabled={updatingId === selectedBooking.id}
-                      onClick={() => updateBookingStatus(selectedBooking.id, 'Assigned')}
-                    >
-                      Assign Detailer
                     </Button>
                   </>
                 )}

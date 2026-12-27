@@ -6,6 +6,7 @@ import { ToastProvider } from './context/ToastContext'
 import { ToastContainer } from './components/Toast'
 import { Sidebar } from './components/Sidebar'
 import { Header } from './components/Header'
+import { WasherAlerts } from './components/WasherAlerts'
 import { FullPageSpinner } from './components/Spinner'
 import { useAdminAuth } from './hooks/useAdminAuth'
 
@@ -21,6 +22,8 @@ const Settings = React.lazy(() => import('./pages/Settings').then((m) => ({ defa
 const Reports = React.lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })))
 const Subscriptions = React.lazy(() => import('./pages/Subscriptions').then((m) => ({ default: m.Subscriptions })))
 const Offers = React.lazy(() => import('./pages/Offers').then((m) => ({ default: m.Offers })))
+const Washers = React.lazy(() => import('./pages/Washers').then((m) => ({ default: m.Washers })))
+const Devices = React.lazy(() => import('./pages/Devices').then((m) => ({ default: m.Devices })))
 const Campaigns = React.lazy(() => import('./pages/Campaigns').then((m) => ({ default: m.Campaigns })))
 
 const ProtectedLayout: React.FC = () => {
@@ -59,7 +62,7 @@ const ProtectedLayout: React.FC = () => {
         )}
         <Header onMenuClick={() => setSidebarOpen(true)} />
         <main className="flex-1 bg-background-full px-3 py-3 sm:px-4 sm:py-4 lg:px-6 lg:py-5" style={{ backgroundColor: 'var(--theme-bg)' }}>
-          <div className="mx-auto w-full max-w-[1600px] space-y-4 font-sans"><Outlet /></div>
+          <div className="mx-auto w-full max-w-[1600px] space-y-4 font-sans"><WasherAlerts /><Outlet /></div>
         </main>
       </div>
     </div>
@@ -162,6 +165,8 @@ const AppContent: React.FC = () => {
       <Route element={<ProtectedLayout />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/bookings" element={<Bookings />} />
+        <Route path="/washers" element={<Washers />} />
+        <Route path="/devices" element={<Devices />} />
         <Route path="/services" element={<Services />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/categories" element={<Categories />} />

@@ -23,6 +23,7 @@ import { RevenueChartCard } from '@/components/application/dashboard/revenue-cha
 import { OrdersChartCard } from '@/components/application/dashboard/orders-chart-card'
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '@/components/base/table/table'
 import { cx } from '@/utils/cx'
+import { BookingsWithoutWasher } from '../components/BookingsWithoutWasher'
 import { requestNotificationPermission } from '../utils/audioAlert'
 
 const DASHBOARD_CACHE_TTL = 15_000
@@ -226,6 +227,8 @@ export const Dashboard: React.FC = () => {
         </div>
       </div>
 
+      <BookingsWithoutWasher />
+
       <StatCards variant="footer" stats={statItems} columns={4} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -275,7 +278,7 @@ export const Dashboard: React.FC = () => {
                   <TableCell>
                     <div className={cx('flex items-center justify-end gap-1.5')}>
                       {b.status === 'Pending' && <IconButton icon={RiCheckboxCircleFill} size="small" aria-label="Confirm appointment" disabled={updatingId === b.id} onClick={() => handleUpdateStatus(b.id, 'Confirmed')} />}
-                      {b.status === 'Confirmed' && <IconButton icon={RiUserLine} size="small" aria-label="Assign detailer" disabled={updatingId === b.id} onClick={() => handleUpdateStatus(b.id, 'Assigned')} />}
+                      {b.status === 'Confirmed' && <IconButton icon={RiUserLine} size="small" aria-label="Select washer" disabled={updatingId === b.id} onClick={() => navigate(`/bookings?highlightId=${b.id}`)} />}
                       {b.status === 'Assigned' && <IconButton icon={RiCheckboxCircleFill} size="small" aria-label="Complete wash" disabled={updatingId === b.id} onClick={() => handleUpdateStatus(b.id, 'Completed')} />}
                     </div>
                   </TableCell>
