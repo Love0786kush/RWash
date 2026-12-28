@@ -35,6 +35,7 @@ export interface ServiceCategory {
   name: string
   description?: string | null
   icon?: string | null
+  image_url?: string | null
   color: string
   sort_order: number
   created_at: string
@@ -49,6 +50,9 @@ export interface Service {
   features: string[]
   price: number
   offer_price?: number | null
+  discount_percent?: number
+  discount_amount?: number
+  gallery_images?: string[]
   duration: number
   image_url?: string | null
   vehicle_types?: string[]
@@ -88,6 +92,14 @@ export interface Booking {
   base_amount: number
   discount_amount: number
   final_amount: number
+  price_breakdown?: {
+    list_price?: number
+    service_discount_percent?: number
+    service_discount_amount?: number
+    coupon_discount_amount?: number
+    total_discount?: number
+    total?: number
+  } | null
   payment_status: 'Unpaid' | 'Partial' | 'Paid' | 'Refunded'
   status: 'Pending' | 'Confirmed' | 'Accepted' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled'
   created_at: string

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
 import {
-  RiAddLine,
   RiBox3Line,
   RiCloseLine,
   RiDeleteBin6Line,
@@ -23,14 +22,19 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Spinner, SkeletonLoader } from '../components/Spinner'
 import { compressImageWithStats } from '../utils/imageCompressor'
 import { removeStorageImage } from '../utils/storage'
+import { calculateServiceOffer, type DiscountType } from '../utils/servicePrice'
 
 interface ServiceItem {
   id: string;
   name: string;
   description: string | null;
   price: number;
+  offer_price: number | null;
+  discount_percent: number;
+  discount_amount?: number | null;
   category: string | null;
   image_url: string | null;
+  gallery_images?: string[] | null;
   created_at: string;
 }
 
@@ -52,13 +56,19 @@ export const Services: React.FC = () => {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [price, setPrice] = useState('')
+  const [discountPercent, setDiscountPercent] = useState('0')
+  const [discountType, setDiscountType] = useState<DiscountType>('percent')
   const [category, setCategory] = useState('')
   const [imageUrl, setImageUrl] = useState('')
+  const [galleryImages, setGalleryImages] = useState<string[]>([])
+  const [removedGallery, setRemovedGallery] = useState<string[]>([])
   const [features, setFeatures] = useState('')
   
   // Upload States
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
+  const [galleryProgress, setGalleryProgress] = useState<number | null>(null)
   const [uploadingFile, setUploadingFile] = useState(false)
+  const [galleryUploading, setGalleryUploading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [serviceToDelete, setServiceToDelete] = useState<ServiceItem | null>(null)
 
@@ -128,10 +138,15 @@ export const Services: React.FC = () => {
     setName('')
     setDescription('')
     setPrice('')
+    setDiscountPercent('0')
+    setDiscountType('percent')
     setCategory(dbCategories[0] || '')
     setImageUrl('')
+    setGalleryImages([])
+    setRemovedGallery([])
     setFeatures('')
     setUploadProgress(null)
+    setGalleryProgress(null)
     setIsFormOpen(true)
   }
 
@@ -140,10 +155,20 @@ export const Services: React.FC = () => {
     setName(service.name)
     setDescription(service.description || '')
     setPrice(service.price.toString())
+    if (Number(service.discount_amount) > 0) {
+      setDiscountType('flat')
+      setDiscountPercent(String(Number(service.discount_amount)))
+    } else {
+      setDiscountType('percent')
+      setDiscountPercent((service.discount_percent || 0).toString())
+    }
     setCategory(service.category || 'Basic')
     setImageUrl(service.image_url || '')
+    setGalleryImages(Array.isArray(service.gallery_images) ? service.gallery_images.slice(0, 6) : [])
+    setRemovedGallery([])
     setFeatures(service.features || '')
     setUploadProgress(null)
+    setGalleryProgress(null)
     setIsFormOpen(true)
   }
 
@@ -221,20 +246,83 @@ export const Services: React.FC = () => {
     showToast('Image removed from draft. Save to apply.', 'info')
   }
 
-  const handleFormSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name || !price) {
-      showToast('Name and Price are required', 'warning')
+  // Gallery images: compressed like the cover, stored under services/gallery/.
+  // No base64 fallback — a failed storage upload is surfaced, never embedded.
+  const handleGalleryFile = async (file: File) => {
+    if (!file) return
+    if (galleryImages.length >= 6) {
+      showToast('Gallery is full (max 6 images). Remove one first.', 'warning')
+      return
+    }
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+    if (!allowedTypes.includes(file.type)) {
+      showToast('Unsupported format! Please upload JPG, PNG or WEBP.', 'warning')
       return
     }
 
+    setGalleryUploading(true)
+    setGalleryProgress(25)
+    try {
+      const result = await compressImageWithStats(file, { maxWidth: 1200, maxHeight: 1200, maxSizeMB: 0.85 })
+      const compressed = result.file
+      setGalleryProgress(60)
+
+      const fileExt = compressed.name.split('.').pop() || 'webp'
+      const filePath = `services/gallery/gal_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`
+      const { error: uploadError } = await supabase.storage
+        .from('rwash-images')
+        .upload(filePath, compressed, { contentType: compressed.type, cacheControl: '3600', upsert: false })
+      if (uploadError) throw uploadError
+
+      const { data } = supabase.storage.from('rwash-images').getPublicUrl(filePath)
+      if (!data?.publicUrl) throw new Error('Could not create public image URL.')
+      setGalleryImages((prev) => [...prev, data.publicUrl].slice(0, 6))
+      setGalleryProgress(100)
+      showToast(`Gallery image ready! Compressed: ${result.originalFormatted} ➔ ${result.compressedFormatted} (${result.savingsPercent}% saved)`, 'success')
+    } catch (err: any) {
+      showToast('Gallery upload failed: ' + (err?.message || 'Please try again.'), 'error')
+      setGalleryProgress(null)
+    } finally {
+      setGalleryUploading(false)
+    }
+  }
+
+  const removeGalleryImage = (url: string) => {
+    setGalleryImages((prev) => prev.filter((u) => u !== url))
+    setRemovedGallery((prev) => (prev.includes(url) ? prev : [...prev, url]))
+  }
+
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const regularPrice = Number(price)
+    const enteredDiscount = Number(discountPercent)
+
+    if (!name.trim() || !price || !Number.isFinite(regularPrice) || regularPrice < 0) {
+      showToast('Enter a service name and a valid regular price', 'warning')
+      return
+    }
+    if (discountType === 'percent') {
+      if (!Number.isInteger(enteredDiscount) || enteredDiscount < 0 || enteredDiscount > 100) {
+        showToast('Discount must be a whole number between 0 and 100', 'warning')
+        return
+      }
+    } else if (!Number.isFinite(enteredDiscount) || enteredDiscount < 0) {
+      showToast('Flat discount must be 0 or more rupees', 'warning')
+      return
+    }
+
+    const pricing = calculateServiceOffer(regularPrice, enteredDiscount, discountType)
     setSubmitting(true)
     const serviceData: any = {
-      name,
+      name: name.trim(),
       description: description || null,
-      price: parseFloat(price),
+      price: regularPrice,
+      discount_percent: discountType === 'percent' ? pricing.discountPercent : 0,
+      discount_amount: pricing.discountAmount,
+      offer_price: pricing.badgeLabel ? pricing.offerPrice : null,
       category,
       image_url: imageUrl || null,
+      gallery_images: galleryImages.slice(0, 6),
       duration: 30, // Default duration in minutes to satisfy database constraint
     }
 
@@ -249,9 +337,11 @@ export const Services: React.FC = () => {
           .update(serviceData)
           .eq('id', currentService.id)
 
-        // Automatic fallback if 'features' column is missing in Supabase schema
-        if (error && error.message?.includes('features')) {
+        // Automatic fallback if 'features'/'gallery_images'/'discount_amount' columns are missing
+        if (error && (error.message?.includes('features') || error.message?.includes('gallery_images') || error.message?.includes('discount_amount'))) {
           delete serviceData.features
+          delete serviceData.gallery_images
+          delete serviceData.discount_amount
           const retryRes = await supabase
             .from('services')
             .update(serviceData)
@@ -266,9 +356,11 @@ export const Services: React.FC = () => {
           .from('services')
           .insert([serviceData])
 
-        // Automatic fallback if 'features' column is missing in Supabase schema
-        if (error && error.message?.includes('features')) {
+        // Automatic fallback if 'features'/'gallery_images'/'discount_amount' columns are missing
+        if (error && (error.message?.includes('features') || error.message?.includes('gallery_images') || error.message?.includes('discount_amount'))) {
           delete serviceData.features
+          delete serviceData.gallery_images
+          delete serviceData.discount_amount
           const retryRes = await supabase
             .from('services')
             .insert([serviceData])
@@ -277,6 +369,10 @@ export const Services: React.FC = () => {
 
         if (error) throw error
         showToast('Service added successfully', 'success')
+      }
+      // Removed gallery files are deleted from storage only after a clean save.
+      for (const url of removedGallery) {
+        try { await removeStorageImage(url) } catch { /* best effort */ }
       }
       setIsFormOpen(false)
       fetchServices()
@@ -345,6 +441,8 @@ export const Services: React.FC = () => {
     return matchesSearch && matchesCategory
   })
 
+  const pricePreview = calculateServiceOffer(Number(price), Number(discountPercent), discountType)
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between animate-fade-in">
@@ -352,7 +450,7 @@ export const Services: React.FC = () => {
           <h1 className="text-title-1-semibold text-text-primary">Services Catalog</h1>
           <p className="text-body-2-regular text-text-secondary">Manage details and pricing of car wash offerings.</p>
         </div>
-        <Button leadingIcon={RiAddLine} onClick={openAddModal}>Add Service</Button>
+        <Button onClick={openAddModal}>Add Service</Button>
       </div>
 
       {/* Filter and Search Bar */}
@@ -408,61 +506,83 @@ export const Services: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {filteredServices.map((service) => (
-            <div
-              key={service.id}
-              className="flex flex-col overflow-hidden rounded-3xl border border-border-button-default bg-background-primary-default shadow-xs transition-shadow hover:shadow-md"
-            >
-              <div className="relative flex h-44 items-center justify-center overflow-hidden border-b border-separator-border bg-background-secondary-default">
-                {service.image_url ? (
-                  <img
-                    src={service.image_url}
-                    alt={service.name}
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-foreground-icon-tertiary">
-                    <RiBox3Line className="size-10" aria-hidden />
-                    <span className="text-caption-1-semibold uppercase">No Image</span>
-                  </div>
-                )}
-                <Chip variant="caption" color="soft" className="absolute start-3 top-3">
-                  {service.category || 'Basic'}
-                </Chip>
-              </div>
+          {filteredServices.map((service) => {
+            const pricing = calculateServiceOffer(
+              Number(service.price),
+              Number(service.discount_amount) > 0
+                ? Number(service.discount_amount)
+                : Number(service.discount_percent || 0),
+              Number(service.discount_amount) > 0 ? 'flat' : 'percent',
+            )
 
-              <div className="flex flex-1 flex-col justify-between p-5">
-                <div className="flex flex-col gap-1">
-                  <h3 className="truncate text-title-3-semibold text-text-primary">{service.name}</h3>
-                  <p className="line-clamp-2 h-9 text-body-2-regular text-text-secondary">
-                    {service.description || 'No description provided.'}
-                  </p>
+            return (
+              <div
+                key={service.id}
+                className="flex flex-col overflow-hidden rounded-3xl border border-border-button-default bg-background-primary-default shadow-xs transition-shadow hover:shadow-md"
+              >
+                <div className="relative flex h-44 items-center justify-center overflow-hidden border-b border-separator-border bg-background-secondary-default">
+                  {service.image_url ? (
+                    <img
+                      src={service.image_url}
+                      alt={service.name}
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-foreground-icon-tertiary">
+                      <RiBox3Line className="size-10" aria-hidden />
+                      <span className="text-caption-1-semibold uppercase">No Image</span>
+                    </div>
+                  )}
+                  <Chip variant="caption" color="soft" className="absolute start-3 top-3">
+                    {service.category || 'Basic'}
+                  </Chip>
+                  {pricing.badgeLabel && (
+                    <Chip variant="caption" color="rose" className="absolute end-3 top-3">
+                      {pricing.badgeLabel}
+                    </Chip>
+                  )}
                 </div>
 
-                <div className="flex items-center justify-between border-t border-separator-border pt-4">
-                  <span className="text-title-1-semibold text-accent-600">
-                    ₹{parseFloat(service.price.toString()).toFixed(2)}
-                  </span>
+                <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+                  <div className="flex flex-col gap-1">
+                    <h3 className="truncate text-title-3-semibold text-text-primary">{service.name}</h3>
+                    <p className="line-clamp-2 h-9 text-body-2-regular text-text-secondary">
+                      {service.description || 'No description provided.'}
+                    </p>
+                  </div>
 
-                  <div className="flex gap-1.5">
-                    <IconButton
-                      icon={RiPencilLine}
-                      size="small"
-                      aria-label={`Edit ${service.name}`}
-                      onClick={() => openEditModal(service)}
-                    />
-                    <IconButton
-                      icon={RiDeleteBin6Line}
-                      size="small"
-                      aria-label={`Delete ${service.name}`}
-                      onClick={() => triggerDelete(service)}
-                      className="text-text-error-primary"
-                    />
+                  <div className="flex items-end justify-between gap-3 border-t border-separator-border pt-4">
+                    <div className="flex min-w-0 flex-col">
+                      {pricing.savings > 0 && (
+                        <span className="text-caption-1-regular text-text-tertiary line-through">
+                          ₹{Number(service.price).toFixed(0)}
+                        </span>
+                      )}
+                      <span className="text-title-1-semibold tabular-nums text-accent-600">
+                        ₹{pricing.offerPrice}
+                      </span>
+                    </div>
+
+                    <div className="flex shrink-0 gap-1.5">
+                      <IconButton
+                        icon={RiPencilLine}
+                        size="small"
+                        aria-label={`Edit ${service.name}`}
+                        onClick={() => openEditModal(service)}
+                      />
+                      <IconButton
+                        icon={RiDeleteBin6Line}
+                        size="small"
+                        aria-label={`Delete ${service.name}`}
+                        onClick={() => triggerDelete(service)}
+                        className="text-text-error-primary"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 
@@ -484,15 +604,55 @@ export const Services: React.FC = () => {
             />
 
             <Input
-              label="Price (₹)"
+              label="Regular Price (₹)"
               type="number"
+              min="0"
+              step="1"
               isRequired
               value={price}
               onChange={setPrice}
-              placeholder="e.g. 29.99"
+              placeholder="e.g. 599"
             />
 
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-2">
+              <Input
+                label={discountType === 'percent' ? 'Discount (%)' : 'Discount (₹ OFF)'}
+                type="number"
+                min="0"
+                max={discountType === 'percent' ? '100' : undefined}
+                step="1"
+                value={discountPercent}
+                onChange={setDiscountPercent}
+                placeholder="0"
+              />
+              <div className="flex items-center gap-1.5" role="group" aria-label="Discount type">
+                <button
+                  type="button"
+                  onClick={() => setDiscountType('percent')}
+                  aria-pressed={discountType === 'percent'}
+                  className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                >
+                  <Chip variant="caption" color="neutral" className={cx(discountType === 'percent' && 'bg-accent-100 text-accent-800')}>
+                    % OFF
+                  </Chip>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiscountType('flat')}
+                  aria-pressed={discountType === 'flat'}
+                  className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                >
+                  <Chip variant="caption" color="neutral" className={cx(discountType === 'flat' && 'bg-accent-100 text-accent-800')}>
+                    ₹ OFF
+                  </Chip>
+                </button>
+                <span className="text-caption-1-regular text-text-tertiary">
+                  {discountType === 'percent' ? 'Percent off regular price' : 'Flat rupees off regular price'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1 md:col-span-2">
               {dbCategories.length > 0 ? (
                 <Select
                   label="Category"
@@ -515,6 +675,25 @@ export const Services: React.FC = () => {
               )}
               <p className="text-caption-1-regular text-text-tertiary">Manage categories from the Categories page in the sidebar.</p>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-button-default bg-background-secondary-default p-4">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-caption-1-semibold uppercase text-text-tertiary">Customer price</span>
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="text-title-2-semibold tabular-nums text-text-primary">₹{pricePreview.offerPrice}</span>
+                {pricePreview.savings > 0 && (
+                  <span className="text-body-2-regular text-text-tertiary line-through">₹{Number(price || 0).toFixed(0)}</span>
+                )}
+              </div>
+            </div>
+            {pricePreview.savings > 0 ? (
+              <Chip variant="caption" color="lime">
+                {pricePreview.badgeLabel} · Save ₹{pricePreview.savings}
+              </Chip>
+            ) : (
+              <span className="text-caption-1-regular text-text-tertiary">No catalogue discount</span>
+            )}
           </div>
 
           <Textarea
@@ -571,13 +750,60 @@ export const Services: React.FC = () => {
             )}
           </div>
 
+          {/* Gallery Images — up to 6 compressed uploads for the detail page */}
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <p className="text-body-medium text-text-primary">Gallery Images (JPEG, PNG, WEBP)</p>
+              <span className="text-caption-1-regular text-text-tertiary">{galleryImages.length}/6</span>
+            </div>
+            <p className="text-caption-1-regular text-text-tertiary">
+              Upload 3 to 6 photos of the actual work. Images are compressed automatically before upload.
+            </p>
+            {galleryImages.length < 6 && (
+              <FileUpload
+                allowedExtensions={UPLOAD_EXTENSIONS}
+                maxBytes={50 * 1024 * 1024}
+                onUploadComplete={handleGalleryFile}
+              />
+            )}
+            {galleryUploading && <Spinner size="small" />}
+            {galleryProgress !== null && (
+              <ProgressBar
+                label="Compressing & uploading gallery image"
+                value={galleryProgress}
+                size="sm"
+              />
+            )}
+            {galleryImages.length > 0 && (
+              <div className="grid grid-cols-3 gap-2">
+                {galleryImages.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-2lg border border-border-button-default bg-background-secondary-default"
+                  >
+                    <img src={url} alt={`Gallery ${idx + 1}`} className="size-full object-cover" />
+                    <IconButton
+                      icon={RiCloseLine}
+                      size="small"
+                      aria-label={`Remove gallery image ${idx + 1}`}
+                      onClick={() => removeGalleryImage(url)}
+                      className="absolute end-1.5 top-1.5 bg-background-primary-default"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="flex justify-end gap-3 border-t border-separator-border pt-3">
-            <Button variant="secondary" onClick={() => setIsFormOpen(false)}>Cancel</Button>
+            <Button type="button" variant="secondary" disabled={submitting} onClick={() => setIsFormOpen(false)}>Cancel</Button>
             <Button
               type="submit"
-              disabled={submitting || uploadingFile}
+              disabled={submitting || uploadingFile || galleryUploading}
+              aria-busy={submitting}
+              aria-label={submitting ? 'Saving service' : undefined}
             >
-              {submitting ? 'Saving...' : 'Save Service'}
+              {submitting ? <Spinner size="small" /> : 'Save Service'}
             </Button>
           </div>
         </form>

@@ -1,23 +1,7 @@
 // Public OTP proxy. Provider credentials stay server-side in secure_settings / Edge secrets.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-const DEFAULT_ORIGINS = [
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:5174',
-  'https://rwash.com',
-  'https://www.rwash.com',
-  'https://rwash.in',
-  'https://www.rwash.in',
-]
-
-function isAllowedOrigin(origin: string | null): boolean {
-  if (!origin) return true // native Android clients do not send Origin
-  const configured = (Deno.env.get('ALLOWED_ORIGINS') || '')
-    .split(',').map((s) => s.trim()).filter(Boolean)
-  return [...DEFAULT_ORIGINS, ...configured].includes(origin)
-}
+import { isAllowedOrigin } from '../_shared/origins.ts'
 
 function headers(origin: string | null) {
   const h: Record<string, string> = {
@@ -71,7 +55,11 @@ async function rateLimit(supabase: any, key: string, max: number, window: number
 
 async function verifyCaptcha(supabase: any, req: Request, token: unknown): Promise<{ ok: boolean; error?: string }> {
   const secret = Deno.env.get('TURNSTILE_SECRET_KEY') || await secureValue(supabase, 'captcha_secret_key')
-  if (!secret) return { ok: true } // Captcha is enabled as soon as a secret is saved in Settings.
+  if (!secret) {
+    // M5: fail-open is deliberate for availability, but never silently.
+    console.warn('otp-auth: captcha NOT configured — send/verify requests are unprotected')
+    return { ok: true } // Captcha is enabled as soon as a secret is saved in Settings.
+  }
   if (typeof token !== 'string' || !token.trim()) return { ok: false, error: 'captcha_required' }
 
   const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -109,9 +97,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (!captcha.ok) return json({ error: captcha.error }, 403, h)
     } else {
       const sessionId = String(body.session_id || '').trim()
+      // H1: brute-force budgets. The session limiter alone is a sliding window
+      // that resets, so also cap per session per day and per phone per day —
+      // rotating IPs or waiting out the window can no longer reset the budget
+      // for a 6-digit code.
       if (!await rateLimit(supabase, `otp:verify:${ip}`, 20, 600)) return json({ error: 'too_many_requests' }, 429, h)
       if (sessionId && !await rateLimit(supabase, `otp:verify-session:${sessionId}`, 6, 900)) {
         return json({ error: 'too_many_requests' }, 429, h)
+      }
+      if (sessionId && !await rateLimit(supabase, `otp:verify-session-day:${sessionId}`, 20, 86400)) {
+        return json({ error: 'too_many_requests' }, 429, h)
+      }
+      if (phone.length === 10) {
+        if (!await rateLimit(supabase, `otp:verify-phone:${phone}`, 6, 900)) return json({ error: 'too_many_requests' }, 429, h)
+        if (!await rateLimit(supabase, `otp:verify-phone-day:${phone}`, 30, 86400)) return json({ error: 'too_many_requests' }, 429, h)
       }
     }
 

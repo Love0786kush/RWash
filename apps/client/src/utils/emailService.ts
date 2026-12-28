@@ -2,23 +2,26 @@
 
 import { InvoiceData } from './invoiceGenerator'
 
-export interface StatusUpdateData {
-  customerEmail: string;
-  customerName: string;
-  bookingId: string;
-  newStatus: 'Pending' | 'Confirmed' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled';
-  serviceName: string;
-  bookingDate: string;
-  bookingTime: string;
-  vehicleInfo?: string;
-}
+// Credentials come from the build environment only — never ship hardcoded
+// fallbacks, otherwise the public key/template IDs are extractable from the
+// bundle and can be abused for quota theft / spam.
+const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID as string | undefined
+const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID as string | undefined
+const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY as string | undefined
 
-const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID || 'service_caw5auv'
-const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID || 'template_9f59ra8'
-const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY || 'fR-Acs-Nvu2OGJMmu'
+const isEmailConfigured = () =>
+  Boolean(EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID && EMAILJS_PUBLIC_KEY)
 
 // Automatic Booking Confirmation Email Sender via EmailJS API
 export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{ success: boolean; message: string }> => {
+  if (!isEmailConfigured()) {
+    if (import.meta.env.DEV) console.warn('[email] EmailJS is not configured (VITE_EMAILJS_* missing)')
+    return {
+      success: false,
+      message: 'Email service is not configured.',
+    }
+  }
+
   try {
     if (import.meta.env.DEV) console.log('[email] sending confirmation')
 
@@ -57,7 +60,7 @@ export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{
 
     const resText = await res.text()
 
-    if (res.ok || res.status === 200) {
+    if (res.ok) {
       return {
         success: true,
         message: `⚡ Email automatically delivered to ${data.customerEmail}`
@@ -74,64 +77,6 @@ export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{
     return {
       success: false,
       message: err.message || 'Failed to dispatch email'
-    }
-  }
-}
-
-// Automatic Booking Status Update Email Sender via EmailJS API
-export const sendBookingStatusUpdateEmail = async (data: StatusUpdateData): Promise<{ success: boolean; message: string }> => {
-  try {
-    if (import.meta.env.DEV) console.log('[email] sending status update')
-
-    const statusIcons: Record<string, string> = {
-      'Confirmed': '✅ Appointment Confirmed & Slot Locked',
-      'Assigned': '🚘 Detailer Assigned to your Wash',
-      'In Progress': '🧼 Wash in Progress at your Doorstep',
-      'Completed': '🎉 Detailing Completed! Enjoy your Shiny Vehicle',
-      'Cancelled': '❌ Appointment Status Update'
-    }
-
-    const subjectText = statusIcons[data.newStatus] || `RWash Appointment Update: ${data.newStatus}`
-
-    const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        service_id: EMAILJS_SERVICE_ID,
-        template_id: EMAILJS_TEMPLATE_ID,
-        user_id: EMAILJS_PUBLIC_KEY,
-        template_params: {
-          to_email: data.customerEmail,
-          email: data.customerEmail,
-          user_email: data.customerEmail,
-          recipient_email: data.customerEmail,
-          customer_email: data.customerEmail,
-          to_name: data.customerName,
-          name: data.customerName,
-          subject: subjectText,
-          status_title: data.newStatus,
-          booking_id: data.bookingId,
-          service_name: data.serviceName,
-          booking_date: data.bookingDate,
-          booking_time: data.bookingTime,
-          vehicle_info: data.vehicleInfo || ''
-        }
-      })
-    })
-
-    const resText = await res.text()
-
-    return {
-      success: true,
-      message: `⚡ Status update email '${data.newStatus}' sent for ${data.customerEmail}`
-    }
-  } catch (err: any) {
-    if (import.meta.env.DEV) console.error('[email] status error', err)
-    return {
-      success: false,
-      message: err.message || 'Failed to dispatch status email'
     }
   }
 }

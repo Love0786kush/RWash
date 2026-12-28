@@ -8,7 +8,7 @@ export const bookingService = {
     if (!customerId) return []
     const { data, error } = await supabase
       .from('bookings')
-      .select('*, services(*)')
+      .select('*, services!bookings_service_id_fk(*)')
       .eq('customer_id', customerId)
       .order('booking_date', { ascending: false })
 
@@ -23,7 +23,7 @@ export const bookingService = {
     const { data, error } = await supabase
       .from('bookings')
       .insert({ ...booking, customer_id: customerId } as any)
-      .select('*, services(*)')
+      .select('*, services!bookings_service_id_fk(*)')
       .single()
 
     if (error) throw error

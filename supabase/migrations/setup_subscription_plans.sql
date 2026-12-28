@@ -18,7 +18,7 @@ DROP POLICY IF EXISTS "Allow public select on subscription_plans" ON public.subs
 CREATE POLICY "Allow public select on subscription_plans" ON public.subscription_plans FOR SELECT USING (true);
 
 DROP POLICY IF EXISTS "Allow public insert/update/delete on subscription_plans" ON public.subscription_plans;
-CREATE POLICY "Allow public insert/update/delete on subscription_plans" ON public.subscription_plans FOR ALL USING (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Also ensure public permissions on subscriptions table
 ALTER TABLE public.subscriptions ENABLE ROW LEVEL SECURITY;
@@ -27,7 +27,7 @@ DROP POLICY IF EXISTS "Allow public select on subscriptions" ON public.subscript
 CREATE POLICY "Allow public select on subscriptions" ON public.subscriptions FOR SELECT USING (true);
 
 DROP POLICY IF EXISTS "Allow public insert/update/delete on subscriptions" ON public.subscriptions;
-CREATE POLICY "Allow public insert/update/delete on subscriptions" ON public.subscriptions FOR ALL USING (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Insert Default Custom Subscription Plans
 INSERT INTO public.subscription_plans (name, price, billing_cycle, offer_tag, features, is_active, popular)

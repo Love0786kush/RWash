@@ -275,7 +275,9 @@ html.dark :is([class*="placeholder-slate-"], [class*="placeholder-gray-"])::plac
 }
 
 /* Form controls always inherit the mode-appropriate text token. */
-input, select, textarea, button {
+/* Form controls inherit the mode text token. Buttons excluded: unlayered
+   inherit would beat variant utilities (primary/ghost text colors). */
+input, select, textarea {
   color: inherit;
 }
 html.dark input, html.dark select, html.dark textarea {

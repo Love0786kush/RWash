@@ -13,19 +13,26 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@animate-ui/react": "^2.4.6",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
     "@supabase/supabase-js": "^2.110.7",
     "firebase": "^13.2.0",
     "lucide-react": "^1.25.0",
+    "motion": "^14.14.0",
+    "radix-ui": "^1.8.3",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-router-dom": "^7.18.1",
-    "recharts": "^3.9.2"
+    "recharts": "^3.9.2",
+    "tailwind-merge": "^3.7.3"
   },
   "optionalDependencies": {
     "@tailwindcss/oxide-linux-x64-gnu": "^4.3.3",
     "@tailwindcss/oxide-linux-x64-musl": "^4.3.3"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",

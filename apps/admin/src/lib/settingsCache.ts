@@ -11,6 +11,22 @@ export type SettingsRow = {
 let cache: SettingsRow | null = null
 let inflight: Promise<SettingsRow | null> | null = null
 
+/**
+ * Public branding read. The `settings` row is admin-only (RLS), so before the
+ * admin signs in the brand name / logo / theme come from the `public_settings`
+ * view, which anon can read. Never cached: it is only a partial row and must
+ * not shadow the full settings row once an admin session exists.
+ */
+async function readPublicSettings(): Promise<SettingsRow | null> {
+  const { data, error } = await supabase
+    .from('public_settings')
+    .select('id, business_name, logo_url, social_links')
+    .eq('id', 1)
+    .maybeSingle()
+  if (error || !data) return null
+  return data as SettingsRow
+}
+
 /** Single shared read for the settings row. Repeat callers reuse the cached result. */
 export async function getSettings(force = false): Promise<SettingsRow | null> {
   if (cache && !force) return cache
@@ -21,8 +37,11 @@ export async function getSettings(force = false): Promise<SettingsRow | null> {
       .select('*')
       .eq('id', 1)
       .maybeSingle()
-    if (!error && data) cache = data as SettingsRow
-    return error ? null : (data as SettingsRow | null)
+    if (!error && data) {
+      cache = data as SettingsRow
+      return cache
+    }
+    return await readPublicSettings()
   })()
   try {
     return await inflight

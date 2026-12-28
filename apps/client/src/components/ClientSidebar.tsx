@@ -1,9 +1,25 @@
+// Dashboard sidebar.
+//
+// Mobile uses the Animate UI Drawer (slide + drag to dismiss); desktop uses a
+// static column. Both render the same `SidebarBody`, so the navigation exists
+// exactly once.
+
 import React, { useState, useEffect } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Car, CalendarDays, User, Wrench, CalendarRange, LogOut, Sparkles, X, ShieldCheck } from 'lucide-react'
+import { LayoutDashboard, Car, CalendarDays, User, Wrench, CalendarRange, Sparkles, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useClientAuth } from '../context/ClientAuthContext'
 import { useToast } from '../context/ToastContext'
+import {
+  Drawer,
+  DrawerContent,
+  DrawerOverlay,
+  DrawerPortal,
+  DrawerTitle,
+} from './ui/drawer'
+import { Button } from './ui/button'
+import { SlidingText } from '@animate-ui/react/primitives/texts/sliding'
+import { text } from '../lib/size'
 
 interface SidebarProps {
   isOpen: boolean;
@@ -65,94 +81,149 @@ export const ClientSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   }
 
   const menuItems = [
-    { name: 'My Dashboard', path: '/dashboard', icon: <LayoutDashboard className="h-5 w-5" />, end: true },
-    { name: 'My Bookings', path: '/dashboard/bookings', icon: <CalendarDays className="h-5 w-5" /> },
-    { name: 'My Vehicles', path: '/dashboard/vehicles', icon: <Car className="h-5 w-5" /> },
-    { name: 'My Subscriptions', path: '/dashboard/subscriptions', icon: <ShieldCheck className="h-5 w-5" /> },
-    { name: 'Detailing Packages', path: '/dashboard/packages', icon: <Wrench className="h-5 w-5" /> },
-    { name: 'Schedule Booking', path: '/dashboard/book', icon: <CalendarRange className="h-5 w-5" /> },
-    { name: 'Account Profile', path: '/dashboard/profile', icon: <User className="h-5 w-5" /> },
+    { name: 'My Dashboard', path: '/dashboard', icon: <LayoutDashboard className="h-4.5 w-4.5" />, end: true },
+    { name: 'My Bookings', path: '/dashboard/bookings', icon: <CalendarDays className="h-4.5 w-4.5" /> },
+    { name: 'My Vehicles', path: '/dashboard/vehicles', icon: <Car className="h-4.5 w-4.5" /> },
+    { name: 'My Subscriptions', path: '/dashboard/subscriptions', icon: <Sparkles className="h-4.5 w-4.5" /> },
+    { name: 'Detailing Packages', path: '/dashboard/packages', icon: <Wrench className="h-4.5 w-4.5" /> },
+    { name: 'Schedule Booking', path: '/dashboard/book', icon: <CalendarRange className="h-4.5 w-4.5" /> },
+    { name: 'Account Profile', path: '/dashboard/profile', icon: <User className="h-4.5 w-4.5" /> },
   ]
+
+  // One navigation body, rendered by the mobile drawer and the desktop rail.
+  const SidebarBody: React.FC<{ onNavigate?: () => void }> = ({ onNavigate }) => (
+    <div className="flex h-full flex-col">
+      {/* Brand */}
+      <div
+        className="flex items-center justify-between border-b px-5 py-4"
+        style={{ borderColor: 'var(--theme-border, #E2E8F0)' }}
+      >
+        <div className="flex items-center gap-3 overflow-hidden">
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt="Brand Logo"
+              className="h-9 w-9 shrink-0 rounded-xl border bg-slate-900 p-0.5 object-contain"
+              style={{ borderColor: 'var(--theme-border, #E2E8F0)' }}
+            />
+          ) : (
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--theme-p, #1E293B) 12%, transparent)',
+                color: 'var(--theme-p, #1E293B)',
+              }}
+            >
+              <Sparkles className="h-4.5 w-4.5" />
+            </span>
+          )}
+          <span className="max-w-[150px] truncate text-sm font-bold tracking-tight">
+            {businessName || 'RWash'}
+          </span>
+        </div>
+
+        {onNavigate && (
+          <button
+            onClick={onNavigate}
+            className="rounded-lg p-1 text-[var(--theme-text2,#334155)] transition-colors duration-200 hover:bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_8%,transparent)]"
+            aria-label="Close navigation"
+          >
+            <X className="h-4.5 w-4.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Links */}
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5">
+        {menuItems.map((item) => (
+          <NavLink
+            key={item.name}
+            to={item.path}
+            end={item.end}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              `flex items-center gap-3 rounded-xl px-3.5 py-2.5 font-semibold transition-all duration-200 ${
+                isActive
+                  ? 'border-l-2 bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_10%,transparent)] text-[var(--theme-p,#1E293B)]'
+                  : 'text-[var(--theme-text2,#334155)] hover:bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_6%,transparent)] hover:text-[var(--theme-text,#0F172A)]'
+              } ${text.body}`
+            }
+            style={({ isActive }: any) => ({
+              borderColor: isActive ? 'var(--theme-p, #1E293B)' : 'transparent',
+            })}
+          >
+            {item.icon}
+            <span>
+              <SlidingText text={item.name} direction="up" />
+            </span>
+          </NavLink>
+        ))}
+      </nav>
+
+      {/* Account footer — auth state from Animate UI components */}
+      <div
+        className="border-t p-4"
+        style={{ borderColor: 'var(--theme-border, #E2E8F0)' }}
+      >
+        <div className="flex items-center gap-3">
+          <span
+            className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full font-display text-[11px] font-black text-white"
+            style={{ backgroundColor: 'var(--theme-btn, #1E293B)' }}
+            aria-hidden="true"
+          >
+            {customer?.avatar_url ? (
+              <img src={customer.avatar_url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              customer?.name?.substring(0, 2).toUpperCase() || 'U'
+            )}
+          </span>
+          <span className="min-w-0">
+            <span
+              className={`block font-bold uppercase tracking-wider ${text.micro}`}
+              style={{ color: 'var(--theme-text2, #334155)' }}
+            >
+              Logged in as
+            </span>
+            <span className={`block truncate font-bold ${text.body}`}>
+              {customer?.name || 'Customer Account'}
+            </span>
+          </span>
+        </div>
+
+        <Button
+          variant="ghost"
+          size="md"
+          className="mt-3 w-full rounded-xl text-rose-600 hover:bg-rose-500/10"
+          onClick={handleLogout}
+        >
+          Sign Out
+        </Button>
+      </div>
+    </div>
+  )
 
   return (
     <>
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs lg:hidden"
-          onClick={onClose}
-        />
-      )}
+      {/* Mobile — Animate UI Drawer */}
+      <Drawer direction="left" open={isOpen} onOpenChange={(open) => { if (!open) onClose() }}>
+        <DrawerPortal>
+          <DrawerOverlay />
+          <DrawerContent className="inset-y-0 left-0 w-72 max-w-[85vw] border-r border-t-0 border-b-0 p-0">
+            <DrawerTitle className="sr-only">Dashboard navigation</DrawerTitle>
+            <SidebarBody onNavigate={onClose} />
+          </DrawerContent>
+        </DrawerPortal>
+      </Drawer>
 
+      {/* Desktop — static rail */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-45 w-64 max-w-[85vw] transform border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className="hidden w-64 shrink-0 border-r lg:block"
+        style={{
+          borderColor: 'var(--theme-border, #E2E8F0)',
+          backgroundColor: 'var(--theme-sidebar-bg, var(--theme-card, #fff))',
+        }}
       >
-        <div className="flex flex-col h-full">
-          {/* Header */}
-          <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-3 overflow-hidden">
-              {logoUrl ? (
-                <img
-                  src={logoUrl}
-                  alt="Brand Logo"
-                  className="w-9 h-9 object-contain rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-900 p-0.5 shrink-0"
-                />
-              ) : (
-                <div className="p-2 bg-primary-50 dark:bg-primary-950/60 text-primary-600 dark:text-amber-400 rounded-xl shrink-0">
-                  <Sparkles className="h-5 w-5" />
-                </div>
-              )}
-              <span className="text-base font-bold text-slate-800 dark:text-white tracking-tight truncate max-w-[150px]">
-                {businessName || 'RWash Panel'}
-              </span>
-            </div>
-            <button onClick={onClose} className="lg:hidden text-slate-400 hover:text-slate-600 dark:hover:text-white cursor-pointer">
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          {/* Links */}
-          <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
-            {menuItems.map((item) => (
-              <NavLink
-                key={item.name}
-                to={item.path}
-                end={item.end}
-                onClick={onClose}
-                className={({ isActive }) =>
-                  `flex items-center gap-3.5 px-4 py-3 rounded-xl font-semibold text-xs transition-all ${
-                    isActive
-                      ? 'bg-primary-50 dark:bg-sky-950/40 text-primary-700 dark:text-sky-300 border-l-4 border-primary-600 dark:border-sky-400 shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                  }`
-                }
-              >
-                {item.icon}
-                <span>{item.name}</span>
-              </NavLink>
-            ))}
-          </nav>
-
-          {/* Logged in summary */}
-          <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40">
-            <div className="flex flex-col gap-3">
-              <div className="px-3">
-                <p className="text-[9px] text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider">Logged In As</p>
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate mt-0.5">
-                  {customer?.name || 'Customer Account'}
-                </p>
-              </div>
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-3 w-full px-4 py-2.5 rounded-xl font-bold text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-              >
-                <LogOut className="h-5 w-5" />
-                <span>Sign Out</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <SidebarBody />
       </aside>
     </>
   )

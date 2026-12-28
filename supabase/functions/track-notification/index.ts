@@ -4,23 +4,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-const DEFAULT_ORIGINS = [
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:5174',
-  'https://rwash.com',
-  'https://www.rwash.com',
-  'https://rwash.in',
-  'https://www.rwash.in',
-]
-
-function allowedOrigin(origin: string | null): boolean {
-  if (!origin) return true // native apps / service workers may omit Origin
-  const configured = (Deno.env.get('ALLOWED_ORIGINS') || '')
-    .split(',').map((s) => s.trim()).filter(Boolean)
-  return [...DEFAULT_ORIGINS, ...configured].includes(origin)
-}
+import { isAllowedOrigin as allowedOrigin } from '../_shared/origins.ts'
 
 serve(async (req: Request) => {
   const origin = req.headers.get('Origin')

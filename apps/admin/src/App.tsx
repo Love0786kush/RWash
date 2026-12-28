@@ -1,11 +1,13 @@
 import React, { useState } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { DirectionProvider } from '@/components/foundations/direction/direction'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
 import { ToastContainer } from './components/Toast'
 import { Sidebar } from './components/Sidebar'
 import { Header } from './components/Header'
+import { AdminModeProvider, LiveAdminAlerts } from './context/AdminModeContext'
 import { FullPageSpinner } from './components/Spinner'
 import { useAdminAuth } from './hooks/useAdminAuth'
 
@@ -17,6 +19,9 @@ const Services = React.lazy(() => import('./pages/Services').then((m) => ({ defa
 const Categories = React.lazy(() => import('./pages/Categories').then((m) => ({ default: m.Categories })))
 const Customers = React.lazy(() => import('./pages/Customers').then((m) => ({ default: m.Customers })))
 const Banners = React.lazy(() => import('./pages/Banners').then((m) => ({ default: m.Banners })))
+const Ads = React.lazy(() => import('./pages/Ads').then((m) => ({ default: m.Ads })))
+const ServiceArea = React.lazy(() => import('./pages/ServiceArea').then((m) => ({ default: m.ServiceArea })))
+const Logos = React.lazy(() => import('./pages/Logos').then((m) => ({ default: m.Logos })))
 const Settings = React.lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })))
 const Reports = React.lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })))
 const Subscriptions = React.lazy(() => import('./pages/Subscriptions').then((m) => ({ default: m.Subscriptions })))
@@ -27,6 +32,8 @@ const ProtectedLayout: React.FC = () => {
   const { user, loading } = useAuth()
   const { isAdmin, loading: roleLoading, error: roleError } = useAdminAuth()
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const { pathname } = useLocation()
+  const reduceMotion = useReducedMotion()
 
   if (loading || roleLoading) {
     return <FullPageSpinner />
@@ -59,7 +66,20 @@ const ProtectedLayout: React.FC = () => {
         )}
         <Header onMenuClick={() => setSidebarOpen(true)} />
         <main className="flex-1 bg-background-full px-3 py-3 sm:px-4 sm:py-4 lg:px-6 lg:py-5" style={{ backgroundColor: 'var(--theme-bg)' }}>
-          <div className="mx-auto w-full max-w-[1600px] space-y-4 font-sans"><Outlet /></div>
+          <div className="mx-auto w-full max-w-[1600px] space-y-4 font-sans">
+            <LiveAdminAlerts />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={pathname}
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(4px)' }}
+                transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <Outlet />
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </main>
       </div>
     </div>
@@ -166,6 +186,10 @@ const AppContent: React.FC = () => {
         <Route path="/customers" element={<Customers />} />
         <Route path="/categories" element={<Categories />} />
         <Route path="/banners" element={<Banners />} />
+        <Route path="/videos" element={<Navigate to="/ads" replace />} />
+        <Route path="/ads" element={<Ads />} />
+        <Route path="/service-area" element={<ServiceArea />} />
+        <Route path="/logos" element={<Logos />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/subscriptions" element={<Subscriptions />} />
@@ -186,7 +210,9 @@ const App: React.FC = () => {
       <BrowserRouter>
         <ToastProvider>
           <AuthProvider>
-            <AppContent />
+            <AdminModeProvider>
+              <AppContent />
+            </AdminModeProvider>
             <ToastContainer />
           </AuthProvider>
         </ToastProvider>

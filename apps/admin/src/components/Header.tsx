@@ -123,8 +123,8 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
               created_at,
               booking_date,
               booking_time,
-              customers (name),
-              services (name)
+              customers!bookings_customer_id_fk (name),
+              services!bookings_service_id_fk (name)
             `)
             .order('created_at', { ascending: false })
             .limit(20),
@@ -210,8 +210,8 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
               id,
               booking_date,
               booking_time,
-              customers (name),
-              services (name)
+              customers!bookings_customer_id_fk (name),
+              services!bookings_service_id_fk (name)
             `)
             .eq('id', payload.new.id)
             .maybeSingle()

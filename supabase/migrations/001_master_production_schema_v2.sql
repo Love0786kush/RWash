@@ -746,8 +746,9 @@ CREATE POLICY "profiles_select" ON public.profiles
 CREATE POLICY "profiles_update" ON public.profiles
   FOR UPDATE USING (auth.uid() = id OR public.is_admin());
 
+-- [audit 2026-12-06] open INSERT policy tightened to own-row, authenticated inserts
 CREATE POLICY "profiles_insert" ON public.profiles
-  FOR INSERT WITH CHECK (true);
+  FOR INSERT WITH CHECK (auth.uid() = id AND auth.role() = 'authenticated');
 
 -- ── ADMINS ────────────────────────────────────────────────────
 DROP POLICY IF EXISTS "admins_all" ON public.admins;
@@ -765,8 +766,9 @@ CREATE POLICY "customers_select" ON public.customers
 CREATE POLICY "customers_update" ON public.customers
   FOR UPDATE USING (user_id = auth.uid() OR public.is_admin());
 
+-- [audit 2026-12-06] open INSERT policy tightened to authenticated inserts
 CREATE POLICY "customers_insert" ON public.customers
-  FOR INSERT WITH CHECK (true);
+  FOR INSERT WITH CHECK (auth.role() = 'authenticated');
 
 -- ── WORKERS ───────────────────────────────────────────────────
 DROP POLICY IF EXISTS "workers_admin"         ON public.workers;
@@ -775,8 +777,9 @@ DROP POLICY IF EXISTS "workers_authenticated" ON public.workers;
 CREATE POLICY "workers_admin" ON public.workers
   FOR ALL USING (public.is_admin());
 
+-- [audit 2026-12-06] workers SELECT restricted to admins (public.is_admin() is defined in this file and in the live DB per zzzz_security_hardening_final.sql)
 CREATE POLICY "workers_authenticated" ON public.workers
-  FOR SELECT USING (auth.role() = 'authenticated');
+  FOR SELECT USING (public.is_admin());
 
 -- ── VEHICLES ──────────────────────────────────────────────────
 DROP POLICY IF EXISTS "vehicles_own_or_admin" ON public.vehicles;
@@ -941,7 +944,8 @@ CREATE POLICY "campaign_logs_admin" ON public.notification_campaign_logs FOR ALL
 DROP POLICY IF EXISTS "settings_read"   ON public.settings;
 DROP POLICY IF EXISTS "settings_update" ON public.settings;
 
-CREATE POLICY "settings_read"   ON public.settings FOR SELECT USING (true);
+-- [audit 2026-12-06] open settings SELECT restricted to admins (public.is_admin() is defined in this file; it also exists in the live DB per zzzz_security_hardening_final.sql)
+CREATE POLICY "settings_read" ON public.settings FOR SELECT TO authenticated USING (public.is_admin());
 CREATE POLICY "settings_update" ON public.settings FOR UPDATE USING (public.is_admin());
 
 -- ── AUDIT LOGS ────────────────────────────────────────────────
@@ -975,10 +979,8 @@ DROP POLICY IF EXISTS "storage_own_or_admin_delete"   ON storage.objects;
 CREATE POLICY "storage_public_read" ON storage.objects
   FOR SELECT USING (bucket_id = 'rwash-images');
 
-CREATE POLICY "storage_authenticated_upload" ON storage.objects
-  FOR INSERT WITH CHECK (
-    bucket_id = 'rwash-images' AND auth.role() = 'authenticated'
-  );
+-- [audit 2026-12-06] open anon storage INSERT policy removed (no TO clause = PUBLIC scope); final
+-- least-privilege storage policies live in zzzz_security_hardening_final.sql (section 7).
 
 CREATE POLICY "storage_own_or_admin_delete" ON storage.objects
   FOR DELETE USING (

@@ -11,6 +11,12 @@ export default defineConfig({
     ],
   },
   test: {
+    // Hermetic dummy env: src/lib/supabase throws at import time without
+    // VITE_SUPABASE_* vars, which only existed in a local .env.local.
+    env: {
+      VITE_SUPABASE_URL: 'https://example.supabase.co',
+      VITE_SUPABASE_ANON_KEY: 'test-anon-key',
+    },
     pool: 'forks',
     isolate: false,
     fileParallelism: false,

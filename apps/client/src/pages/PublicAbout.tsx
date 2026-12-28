@@ -1,12 +1,21 @@
+// Public About page.
+//
+// Three chapters: who we are, the numbers, and the principles we work by.
+// Motion comes from the shared reveal helpers; the surfaces are the shared
+// Card and Button; every size comes from `lib/size.ts`.
+
 import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Sparkles, CalendarDays, Award, Clock, ArrowRight, ShieldCheck, Heart, Droplets, CheckCircle2, Car, Users } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Award, Car, Clock, Droplets, ShieldCheck, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { Spinner } from '../components/Spinner'
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Reveal, Stagger, StaggerItem } from '../components/Motion'
+import { heading, page, space, text } from '../lib/size'
 
 export const PublicAbout: React.FC = () => {
+  const navigate = useNavigate()
   const [businessName, setBusinessName] = useState('RWash')
-  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -16,127 +25,139 @@ export const PublicAbout: React.FC = () => {
           .select('business_name')
           .eq('id', 1)
           .single()
-        
+
         if (data && !error) {
           setBusinessName(data.business_name)
         }
       } catch (err) {
         console.error('Settings load error:', err)
-      } finally {
-        setLoading(false)
       }
     }
     fetchSettings()
   }, [])
 
-  if (loading) {
-    return (
-      <div className="py-20 flex justify-center">
-        <Spinner size="large" />
-      </div>
-    )
-  }
+  const stats = [
+    { label: 'Happy Vehicle Owners', val: '12,500+', icon: <Users className="h-5 w-5" aria-hidden="true" /> },
+    { label: 'Washes & Detailings', val: '28,000+', icon: <Car className="h-5 w-5" aria-hidden="true" /> },
+    { label: 'Water Saved (Liters)', val: '1.2M+', icon: <Droplets className="h-5 w-5" aria-hidden="true" /> },
+    { label: 'Rating & Feedback', val: '4.95 ★', icon: <Award className="h-5 w-5" aria-hidden="true" /> },
+  ]
+
+  const principles = [
+    {
+      title: 'Meticulous Care',
+      desc: 'We clean every micro-vent, wheel rim, upholstery pore and paint edge with professional precision.',
+      icon: <ShieldCheck className="h-5 w-5" aria-hidden="true" />,
+    },
+    {
+      title: 'Doorstep Convenience',
+      desc: 'No waiting lines at wash stations. Pick your slot and our equipped mobile unit arrives on time.',
+      icon: <Clock className="h-5 w-5" aria-hidden="true" />,
+    },
+    {
+      title: 'Eco-Shine Technology',
+      desc: 'Using 70% less water with biodegradable shampoo formulas and a high-performance microfibre finish.',
+      icon: <Award className="h-5 w-5" aria-hidden="true" />,
+    },
+  ]
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8 space-y-16 animate-fade-in font-sans text-left">
-      {/* HERO SECTION */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
-        <div className="space-y-6">
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F3E9DC] dark:bg-amber-950/60 border border-[#E5D3B8] dark:border-amber-800/40 text-[#724628] dark:text-amber-300 text-[10px] font-black rounded-full uppercase tracking-widest shadow-xs">
-            <Sparkles className="h-3.5 w-3.5" /> About {businessName}
+    <div className={`${page.shell} ${space.page}`}>
+      {/* ── 1. STORY ───────────────────────────────────────────────────── */}
+      <Reveal className="grid grid-cols-1 items-center gap-12 md:grid-cols-2">
+        <div className="space-y-5 text-left">
+          <span className={`font-extrabold uppercase tracking-[0.2em] text-[var(--theme-p,#1E293B)] ${text.body}`}>
+            About {businessName}
           </span>
-          <h1 className="text-3xl md:text-5xl font-black text-[#221105] dark:text-white tracking-tight leading-tight uppercase">
-            We Redefine Doorstep Detailing Excellence
+          <h1 className={`font-black uppercase leading-tight tracking-tight ${heading.page}`}>
+            We redefine doorstep detailing
           </h1>
-          <p className="text-slate-600 dark:text-amber-100/80 text-sm leading-relaxed font-medium">
-            At <strong>{businessName}</strong>, we bring ultra-premium mobile car washing and ceramic protection right to your home or office. Founded on precision, eco-friendly steam technology, and craftsmanship, we treat every vehicle like a masterpiece.
+          <p className={`font-medium leading-relaxed text-[var(--theme-text2,#334155)] ${text.bodyLg}`}>
+            At <strong className="text-[var(--theme-text,#0F172A)]">{businessName}</strong>, we bring
+            premium mobile car washing and ceramic protection right to your home or office. Founded on
+            precision, eco-friendly technology and craftsmanship, we treat every vehicle like a masterpiece.
           </p>
-          <p className="text-slate-600 dark:text-amber-100/80 text-sm leading-relaxed font-medium">
-            Our certified detailing specialists use biodegradable formulas, high-pressure micro-foam, and interior sanitization systems to deliver a mirror-gloss shine without wasting water.
+          <p className={`font-medium leading-relaxed text-[var(--theme-text2,#334155)] ${text.bodyLg}`}>
+            Our certified detailing specialists use biodegradable formulas, high-pressure micro-foam and
+            interior sanitisation systems to deliver a mirror-gloss shine without wasting water.
           </p>
-          <div className="pt-2 flex flex-wrap gap-4">
-            <Link
-              to="/book"
-              className="inline-flex items-center gap-2 px-7 py-3.5 bg-[#724628] hover:bg-[#553118] text-white font-extrabold text-xs uppercase tracking-wider rounded-2xl transition-all shadow-lg hover:scale-[1.02]"
-            >
-              <span>Book Appointment</span> <ArrowRight className="h-4.5 w-4.5 text-amber-300" />
-            </Link>
-            <Link
-              to="/services"
-              className="inline-flex items-center gap-2 px-7 py-3.5 bg-white dark:bg-[#221105] hover:bg-amber-50 dark:hover:bg-[#341B0A] text-[#724628] dark:text-amber-200 border border-amber-900/20 font-extrabold text-xs uppercase tracking-wider rounded-2xl transition-all shadow-xs"
-            >
-              <span>Explore Services</span>
-            </Link>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Button size="lg" onClick={() => navigate('/book')}>
+              Book Appointment
+            </Button>
+            <Button size="lg" variant="outline" onClick={() => navigate('/#all-services')}>
+              Explore Services
+            </Button>
           </div>
         </div>
 
-        {/* HERO IMAGE */}
-        <div className="h-96 rounded-3xl overflow-hidden bg-amber-950/20 relative border border-amber-900/20 shadow-xl group">
-          <div className="absolute inset-0 bg-gradient-to-t from-[#221105]/60 via-transparent to-transparent z-10" />
+        <div className="group relative h-96 overflow-hidden border border-[var(--theme-border,#E2E8F0)] elev-md" style={{ borderRadius: 'var(--card-radius, 22px)' }}>
           <img
             src="https://images.unsplash.com/photo-1520340356584-f9917d1eea6f?auto=format&fit=crop&w=1000&q=80"
             alt="Car detailing"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-[900ms] ease-out group-hover:scale-[1.06]"
           />
-          <div className="absolute bottom-6 left-6 z-20 space-y-1">
-            <span className="text-[10px] font-black uppercase tracking-widest text-amber-300 bg-[#221105]/80 backdrop-blur-md px-3 py-1 rounded-full border border-amber-500/20">
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+          <div className="absolute bottom-6 left-6 z-10 space-y-1">
+            <span className="rounded-full border border-white/25 bg-black/45 px-3 py-1 text-[9px] font-black uppercase tracking-[0.16em] text-white backdrop-blur-md">
               Certified Detailing Crew
             </span>
-            <p className="text-white font-bold text-sm">100% Water-Conscious Eco Foam Tech</p>
+            <p className={`font-bold text-white ${text.bodyLg}`}>100% Water-Conscious Eco Foam Tech</p>
           </div>
         </div>
-      </section>
+      </Reveal>
 
-      {/* STATS GRID */}
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-6">
-        {[
-          { label: 'Happy Vehicle Owners', val: '12,500+', icon: <Users className="h-5 w-5 text-amber-500" /> },
-          { label: 'Washes & Detailings', val: '28,000+', icon: <Car className="h-5 w-5 text-amber-500" /> },
-          { label: 'Water Saved (Liters)', val: '1.2M+', icon: <Droplets className="h-5 w-5 text-amber-500" /> },
-          { label: 'Rating & Feedback', val: '4.95 â˜…', icon: <Award className="h-5 w-5 text-amber-500" /> },
-        ].map((s) => (
-          <div key={s.label} className="p-6 bg-white dark:bg-[#221105] rounded-2xl border border-amber-900/10 dark:border-amber-800/30 shadow-sm flex flex-col items-center text-center space-y-2">
-            <div className="p-3 bg-amber-50 dark:bg-amber-950/50 rounded-xl">{s.icon}</div>
-            <h3 className="text-2xl font-black text-[#221105] dark:text-white tracking-tight">{s.val}</h3>
-            <p className="text-xs text-slate-500 dark:text-amber-200/70 font-semibold">{s.label}</p>
-          </div>
+      {/* ── 2. NUMBERS ─────────────────────────────────────────────────── */}
+      <Stagger className="grid grid-cols-2 gap-6 md:grid-cols-4">
+        {stats.map((s) => (
+          <StaggerItem key={s.label}>
+            <Card size="md" className="flex h-full flex-col items-center gap-3 text-center">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--theme-border,#E2E8F0)] bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_10%,transparent)] text-[var(--theme-p,#1E293B)]">
+                {s.icon}
+              </span>
+              <span className="text-2xl font-black tracking-tight">{s.val}</span>
+              <span className={`font-semibold text-[var(--theme-text2,#334155)] ${text.body}`}>{s.label}</span>
+            </Card>
+          </StaggerItem>
         ))}
-      </section>
+      </Stagger>
 
-      {/* CORPORATE VALUES */}
-      <section className="bg-gradient-to-br from-[#221105] via-[#341B0A] to-[#140903] text-amber-100/90 py-14 px-8 md:px-12 rounded-3xl border border-amber-500/20 space-y-10 shadow-2xl relative overflow-hidden">
-        <div className="text-center max-w-xl mx-auto space-y-2 z-10 relative">
-          <span className="text-[10px] font-black uppercase tracking-widest text-amber-400">Our Promise</span>
-          <h2 className="text-2xl md:text-3xl font-black text-white uppercase tracking-tight">The Core Principles Driving RWash</h2>
-          <p className="text-amber-200/70 text-xs">Uncompromising quality for every car, sedan, and luxury SUV.</p>
-        </div>
+      {/* ── 3. PRINCIPLES ──────────────────────────────────────────────── */}
+      <Reveal>
+        <div className="relative overflow-hidden border border-[var(--theme-border,#E2E8F0)] bg-[var(--theme-btn,#1E293B)] px-6 py-14 text-[var(--theme-btn-text,#fff)] md:px-12" style={{ borderRadius: 'var(--card-radius, 22px)' }}>
+          <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-black/10 blur-3xl" />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-center relative z-10">
-          {[
-            { 
-              title: 'Meticulous Care', 
-              desc: 'We clean every micro-vent, wheel rim, upholstery pore, and paint edge with professional precision.', 
-              icon: <ShieldCheck className="h-6 w-6 text-amber-400" /> 
-            },
-            { 
-              title: 'Doorstep Convenience', 
-              desc: 'No waiting lines at wash stations. Pick your slot and our equipped mobile unit arrives on time.', 
-              icon: <Clock className="h-6 w-6 text-amber-400" /> 
-            },
-            { 
-              title: 'Eco-Shine Technology', 
-              desc: 'Using 70% less water with bio-degradable shampoo formulas and high-performance microfiber finish.', 
-              icon: <Award className="h-6 w-6 text-amber-400" /> 
-            },
-          ].map((v) => (
-            <div key={v.title} className="p-7 bg-[#221105]/70 border border-amber-500/20 rounded-2xl flex flex-col items-center space-y-3 backdrop-blur-sm">
-              <div className="p-3 bg-amber-500/20 rounded-xl mb-1">{v.icon}</div>
-              <h3 className="font-extrabold text-white text-base uppercase tracking-tight">{v.title}</h3>
-              <p className="text-amber-200/70 text-xs leading-relaxed font-medium">{v.desc}</p>
-            </div>
-          ))}
+          <div className="relative mx-auto max-w-xl space-y-3 text-center">
+            <span className={`font-extrabold uppercase tracking-[0.2em] text-white/80 ${text.body}`}>
+              Our Promise
+            </span>
+            <h2 className={`font-black uppercase tracking-tight text-white ${heading.section}`}>
+              The core principles driving {businessName}
+            </h2>
+            <p className={`font-medium text-white/80 ${text.body}`}>
+              Uncompromising quality for every car, sedan and luxury SUV.
+            </p>
+          </div>
+
+          <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {principles.map((v) => (
+              <div
+                key={v.title}
+                className="flex flex-col items-center gap-3 border border-white/15 bg-black/10 p-6 text-center backdrop-blur-sm"
+                style={{ borderRadius: 'var(--card-radius, 22px)' }}
+              >
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 text-white">
+                  {v.icon}
+                </span>
+                <h3 className={`font-extrabold uppercase tracking-tight text-white ${text.lead}`}>{v.title}</h3>
+                <p className={`font-medium leading-relaxed text-white/80 ${text.body}`}>{v.desc}</p>
+              </div>
+            ))}
+          </div>
         </div>
-      </section>
+      </Reveal>
     </div>
   )
 }

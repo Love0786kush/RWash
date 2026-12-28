@@ -1,11 +1,47 @@
-import React, { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Car, ShieldCheck, Clock, Award, ChevronRight, ChevronLeft, ChevronDown, CheckCircle2, MessageSquare, Star } from 'lucide-react'
+// Landing page — RWash customer app.
+//
+// Structure (one idea per section, one screen each):
+//   1. Hero — banner slider with a single entrance moment
+//   2. Why choose us — three pillars
+//   3. Featured services — real catalogue cards
+//   4. Detailing academy — the process, told in stages
+//   5. Reviews — what customers say
+//   6. FAQ — disclosure list
+//   7. Closing CTA
+//
+// Motion comes from Animate UI primitives (tabs, accordion) and the shared
+// reveal helpers; nothing decorative animates twice.
+
+import React, { useEffect, useState, useCallback, useRef } from 'react'
+import { Link } from 'react-router-dom'
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
+import {
+  ShieldCheck,
+  Clock,
+  Award,
+  ChevronRight,
+  ChevronLeft,
+  CheckCircle2,
+  MessageSquare,
+  Star,
+} from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { Spinner } from '../components/Spinner'
 import { Modal } from '../components/Modal'
 import { BookingForm } from '../components/BookingForm'
-import { getCached, setCached, CACHE_KEYS } from '../utils/cache'
+import { Reveal, Stagger, StaggerItem } from '../components/Motion'
+import { Spinner } from '../components/Spinner'
+import { Button } from '../components/ui/button'
+import { Badge } from '../components/ui/badge'
+import { Card } from '../components/ui/card'
+import { Skeleton } from '../components/ui/badge'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '../components/ui/accordion'
+import { heading, section, text } from '../lib/size'
+import { formatServicePrice, getServicePricing } from '../lib/servicePrice'
 
 interface Banner {
   id: string;
@@ -43,9 +79,80 @@ interface Service {
   id: string;
   name: string;
   price: number;
+  offer_price?: number | null;
+  discount_percent?: number | null;
   description: string | null;
   category: string | null;
   image_url: string | null;
+}
+
+// ── Hero slide ──────────────────────────────────────────────────────────────
+// The banner artwork carries its own copy, so the slide stays a pure image.
+// It is still a live surface: an admin-set redirect wins, otherwise a tap
+// opens the booking flow (the behaviour the old banner had).
+const HeroBannerImage: React.FC<{
+  banner: Banner | null
+  onActivate: () => void
+  shouldIgnoreClick: () => boolean
+}> = ({ banner, onActivate, shouldIgnoreClick }) => {
+  const link = resolveBannerLink(banner?.redirect_url ?? null)
+
+  const image = (
+    <img
+      src={banner?.image_url || FALLBACK_HERO}
+      alt={banner?.title || 'RWash detailing at your doorstep'}
+      className="h-full w-full object-cover object-center"
+      onError={(e) => {
+        const img = e.target as HTMLImageElement
+        if (!img.dataset.failed) {
+          img.dataset.failed = 'true'
+          img.src = FALLBACK_HERO
+        }
+      }}
+    />
+  )
+
+  const handleClick = (e: React.MouseEvent) => {
+    if (shouldIgnoreClick()) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+
+  if (link?.external) {
+    return (
+      <a
+        href={link.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={handleClick}
+        className="block h-full w-full cursor-pointer"
+      >
+        {image}
+      </a>
+    )
+  }
+
+  if (link) {
+    return (
+      <Link to={link.href} onClick={handleClick} className="block h-full w-full cursor-pointer">
+        {image}
+      </Link>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (shouldIgnoreClick()) return
+        onActivate()
+      }}
+      className="block h-full w-full cursor-pointer"
+    >
+      {image}
+    </button>
+  )
 }
 
 interface BlogArticle {
@@ -65,6 +172,12 @@ interface CustomerReview {
   services: { name: string } | null;
 }
 
+const FALLBACK_HERO =
+  'https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=2000&q=80'
+
+const FALLBACK_SERVICE_IMAGE =
+  'https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=800&q=80'
+
 export const Home: React.FC = () => {
   const [banners, setBanners] = useState<Banner[]>([])
   const [services, setServices] = useState<Service[]>([])
@@ -72,16 +185,24 @@ export const Home: React.FC = () => {
   const [reviews, setReviews] = useState<CustomerReview[]>([])
   const [loading, setLoading] = useState(true)
   const [activeBannerIdx, setActiveBannerIdx] = useState(0)
-  const navigate = useNavigate()
-  
-  // Booking Modal States
+  const swipeStart = useRef<number | null>(null)
+  const swipeMoved = useRef(false)
+  const heroRef = useRef<HTMLDivElement>(null)
+  const reduceMotion = useReducedMotion()
+
+  // Scroll-linked drift: the banner moves slower than the page, so the next
+  // section slides over it instead of the hero simply disappearing.
+  const { scrollYProgress: heroScroll } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  })
+  const heroImageY = useTransform(heroScroll, [0, 1], reduceMotion ? [0, 0] : [0, 90])
+  const heroScale = useTransform(heroScroll, [0, 1], reduceMotion ? [1, 1] : [1, 1.08])
+
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false)
   const [modalServiceId, setModalServiceId] = useState('')
-  
-  // FAQ Collapsible States
-  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0)
 
-  const fetchHomeContent = async () => {
+  const fetchHomeContent = useCallback(async () => {
     try {
       const [bannersRes, servicesRes, blogsRes, reviewsRes] = await Promise.all([
         supabase.from('banners').select('*').eq('is_visible', true).order('created_at', { ascending: false }),
@@ -105,7 +226,7 @@ export const Home: React.FC = () => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     fetchHomeContent()
@@ -123,440 +244,522 @@ export const Home: React.FC = () => {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [])
+  }, [fetchHomeContent])
 
-  // Auto scroll banners
+  // Auto-advance the hero. Pauses when the tab is hidden so it never fights
+  // the user for attention.
   useEffect(() => {
-    if (banners.length <= 1) return
-    const interval = setInterval(() => {
-      setActiveBannerIdx((prev) => (prev + 1) % banners.length)
-    }, 6000)
-    return () => clearInterval(interval)
-  }, [banners])
+    if (banners.length <= 1 || reduceMotion) return
+    let timer: ReturnType<typeof setInterval> | null = null
+
+    const start = () => {
+      if (timer) return
+      timer = setInterval(() => {
+        setActiveBannerIdx((prev) => (prev + 1) % banners.length)
+      }, 6000)
+    }
+    const stop = () => {
+      if (timer) clearInterval(timer)
+      timer = null
+    }
+
+    const onVisibility = () => (document.hidden ? stop() : start())
+    start()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [banners, reduceMotion])
 
   const faqs = [
-    { q: 'How long does a detailing service take?', a: 'Depending on the package, our express exterior wash takes about 20-30 minutes, whereas full interior & exterior detailing can take up to 2-3 hours.' },
-    { q: 'Do I need to book an appointment in advance?', a: 'While we welcome walk-ins, we highly recommend booking online in advance to secure your preferred date and time slot, avoiding any wait times.' },
-    { q: 'What products do you use for ceramic coating?', a: 'We exclusively use professional-grade, high-silica (SiO2) ceramic coatings that offer long-lasting 6 to 12-month paint protection and chemical resistance.' },
-    { q: 'Do you offer clean water treatments?', a: 'Yes, we use eco-friendly biodegradable shampoos and filtered water reclaiming systems to minimize chemical runoff and protect the environment.' }
+    {
+      q: 'How long does a detailing service take?',
+      a: 'Depending on the package, our express exterior wash takes about 20-30 minutes, whereas full interior and exterior detailing can take up to 2-3 hours.',
+    },
+    {
+      q: 'Do I need to book an appointment in advance?',
+      a: 'While we welcome walk-ins, we highly recommend booking online in advance to secure your preferred date and time slot, avoiding any wait times.',
+    },
+    {
+      q: 'What products do you use for ceramic coating?',
+      a: 'We exclusively use professional-grade, high-silica (SiO2) ceramic coatings that offer long-lasting 6 to 12-month paint protection and chemical resistance.',
+    },
+    {
+      q: 'Do you offer clean water treatments?',
+      a: 'Yes, we use eco-friendly biodegradable shampoos and filtered water reclaiming systems to minimize chemical runoff and protect the environment.',
+    },
   ]
 
-  // Fallback / Default static articles if Supabase blogs table is empty
-  const fallbackBlogs = [
+  const fallbackBlogs: BlogArticle[] = [
     {
       id: 'default-1',
-      title: "The Science of Snow Foam Wash",
-      category: "Foam Wash",
-      image_url: "https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=1200&q=80",
-      description: "Traditional bucket washing drags micro-particles across your clear coat, leaving spiral scratches. Our clean snow foam technique works on a scientific level to lift dirt particles safely before any physical mitt contacts the surface.",
-      stage_number: "Stage 01 — Foam Pre-Wash"
+      title: 'The Science of Snow Foam Wash',
+      category: 'Foam Wash',
+      image_url: FALLBACK_HERO,
+      description:
+        'Traditional bucket washing drags micro-particles across your clear coat, leaving spiral scratches. Our clean snow foam technique lifts dirt particles safely before any physical mitt contacts the surface.',
+      stage_number: 'Stage 01 — Foam Pre-Wash',
     },
     {
       id: 'default-2',
-      title: "Paint Rubbing & Mirror Buffing",
-      category: "Rubbing & Polishing",
-      image_url: "https://images.unsplash.com/photo-1507136566006-cfc505b114fc?auto=format&fit=crop&w=1200&q=80",
-      description: "Oxidation, swirl marks, and minor scratches scatter light rays, making your paint look dull and faded. Our multi-stage compounding uses precision orbital machine polishers to level clearcoat imperfections, restoring mirror gloss clarity.",
-      stage_number: "Stage 02 — Paint Correction"
+      title: 'Paint Rubbing & Mirror Buffing',
+      category: 'Rubbing & Polishing',
+      image_url:
+        'https://images.unsplash.com/photo-1507136566006-cfc505b114fc?auto=format&fit=crop&w=1200&q=80',
+      description:
+        'Oxidation, swirl marks, and minor scratches scatter light rays, making your paint look dull and faded. Our multi-stage compounding uses precision orbital machine polishers to level clearcoat imperfections, restoring mirror gloss clarity.',
+      stage_number: 'Stage 02 — Paint Correction',
     },
     {
       id: 'default-3',
-      title: "Interior Cabin Sanitization",
-      category: "Interior Detailing",
-      image_url: "https://images.unsplash.com/photo-1563720223185-11003d516935?auto=format&fit=crop&w=1200&q=80",
-      description: "Your car's cabin gathers invisible mold, dust, and food oils over time. We use medical-grade dry steam vapor extraction at 120°C to deep-clean air conditioning vents, carpet fibers, and upholstery without soaking them.",
-      stage_number: "Stage 03 — Cabin Deep Extraction"
-    }
+      title: 'Interior Cabin Sanitization',
+      category: 'Interior Detailing',
+      image_url:
+        'https://images.unsplash.com/photo-1563720223185-11003d516935?auto=format&fit=crop&w=1200&q=80',
+      description:
+        'Your car cabin gathers invisible mold, dust, and food oils over time. We use medical-grade dry steam vapor extraction to deep-clean air conditioning vents, carpet fibers, and upholstery without soaking them.',
+      stage_number: 'Stage 03 — Cabin Deep Extraction',
+    },
   ]
 
-  // Fallback static reviews if database reviews table is empty
   const fallbackReviews: CustomerReview[] = [
-    { id: '1', rating: 5, comment: 'The full ceramic coating exceeded my expectations. Water just slides off, and the shine is unbelievable. Great online booking service!', customers: { name: 'David Miller' }, services: { name: 'Ceramic Coating' } },
-    { id: '2', rating: 5, comment: 'Interior detail got rid of all dog hairs and milk stains from kids. The steam sanitization left the car smelling fresh.', customers: { name: 'Jessica Taylor' }, services: { name: 'Interior Detail' } },
-    { id: '3', rating: 5, comment: 'Very meticulous exterior wash. Clean wheels, no water spots left behind. The admin system live-notified me once completed.', customers: { name: 'Adam Vance' }, services: { name: 'Express Wash' } }
+    {
+      id: '1',
+      rating: 5,
+      comment:
+        'The full ceramic coating exceeded my expectations. Water just slides off, and the shine is unbelievable. Great online booking service!',
+      customers: { name: 'David Miller' },
+      services: { name: 'Ceramic Coating' },
+    },
+    {
+      id: '2',
+      rating: 5,
+      comment:
+        'Interior detail got rid of all dog hairs and milk stains from kids. The steam sanitization left the car smelling fresh.',
+      customers: { name: 'Jessica Taylor' },
+      services: { name: 'Interior Detail' },
+    },
+    {
+      id: '3',
+      rating: 5,
+      comment:
+        'Very meticulous exterior wash. Clean wheels, no water spots left behind. The admin system live-notified me once completed.',
+      customers: { name: 'Adam Vance' },
+      services: { name: 'Express Wash' },
+    },
   ]
 
   const activeBlogsList = blogs.length > 0 ? blogs : fallbackBlogs
   const activeReviewsList = reviews.length > 0 ? reviews : fallbackReviews
+  const heroBanners = banners.length > 0 ? banners : null
+
+  const openBooking = (serviceId = '') => {
+    setModalServiceId(serviceId)
+    setIsBookingModalOpen(true)
+  }
+
+  const doorstepTiles = [
+    {
+      title: 'Car Wash',
+      desc: 'Foam wash & polish at home',
+      image: 'https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=800&q=80',
+    },
+    {
+      title: 'Bike Wash',
+      desc: 'Two-wheeler wash & shine',
+      image: 'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=800&q=80',
+    },
+    {
+      title: 'Sofa Cleaning',
+      desc: 'Shampooing & stain removal',
+      image: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=800&q=80',
+    },
+    {
+      title: 'Home Deep Clean',
+      desc: 'Kitchen, bath & full home crew',
+      image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80',
+    },
+  ]
 
   return (
-    <div className="space-y-24 pb-20 animate-fade-in relative overflow-x-hidden transition-colors duration-300">
-      {/* 1. HERO SLIDER */}
-      <section className="max-w-8xl mx-auto px-3 sm:px-6 md:px-8 w-full">
-        <div className="hero-slider relative h-[25vh] sm:h-[42vh] md:h-[58vh] min-h-[150px] sm:min-h-[300px] max-h-[520px] w-full overflow-hidden bg-[#1A0C04] rounded-2xl sm:rounded-3xl border border-[#E6CBB2]/20 dark:border-[#52270D]/40 shadow-2xl">
-        {loading ? (
-          // SKELETON LOADER FOR HERO BANNER
-          <div className="w-full h-full bg-[#2A1408] relative overflow-hidden animate-pulse animate-shimmer flex flex-col items-center justify-center p-6 text-center">
-            <div className="max-w-2xl w-full flex flex-col items-center gap-4">
-              <div className="h-4 w-28 sm:w-36 bg-[#E6CBB2]/15 rounded-full" />
-              <div className="h-8 sm:h-14 w-4/5 sm:w-2/3 bg-[#E6CBB2]/25 rounded-2xl" />
-              <div className="h-3 sm:h-4 w-3/5 sm:w-1/2 bg-[#E6CBB2]/10 rounded-full hidden sm:block" />
-              <div className="h-9 sm:h-11 w-32 sm:w-44 bg-[#8C471E]/40 rounded-full mt-2" />
-            </div>
-            {/* Corner subtle shimmer indicator */}
-            <div className="absolute bottom-4 right-4 flex items-center gap-2">
-              <div className="h-2 w-2 rounded-full bg-[#E6CBB2]/40 animate-ping" />
-              <span className="text-[10px] uppercase font-bold tracking-widest text-[#E6CBB2]/40">Loading</span>
-            </div>
-          </div>
-        ) : banners.length > 0 ? (
-          // Active Banners from Database
-          <div className="relative w-full h-full">
-            {banners.map((b, idx) => (
-              <div
-                key={b.id}
-                onClick={() => {
-                  const link = resolveBannerLink(b.redirect_url)
-                  if (link) {
-                    if (link.external) {
-                      window.open(link.href, '_blank', 'noopener,noreferrer')
-                    } else {
-                      navigate(link.href)
-                    }
-                  } else {
-                    setModalServiceId('')
-                    setIsBookingModalOpen(true)
-                  }
-                }}
-                className={`absolute inset-0 transition-opacity duration-700 flex items-center justify-center text-center cursor-pointer group ${
-                  idx === activeBannerIdx ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
-                }`}
+    <div className="relative overflow-x-hidden pb-24">
+      {/* ── 1. WE CLEAN AT YOUR DOORSTEP — car, bike, sofa & more ─────── */}
+      <section className={`${section.container} pt-28 sm:pt-32`}>
+        <Reveal className="max-w-xl space-y-3">
+          <span className={`font-extrabold uppercase tracking-[0.2em] text-[var(--theme-p,#1E293B)] ${text.body}`}>
+            Doorstep water wash & detailing
+          </span>
+          <h1 className={`font-black leading-[1.1] tracking-tight ${heading.page}`}>
+            For your car, bike, sofa & more — washed at your door
+          </h1>
+          <p className={`font-medium leading-relaxed text-[var(--theme-text2,#334155)] ${text.bodyLg}`}>
+            Our crew brings water, machines and eco products to your home. Pick a vehicle
+            or a corner of your house — we clean it right where it stands.
+          </p>
+        </Reveal>
+
+        <Stagger className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {doorstepTiles.map((tile) => (
+            <StaggerItem key={tile.title}>
+              <Link
+                to="/#all-services"
+                className="group relative block aspect-[4/3] overflow-hidden rounded-2xl border border-[var(--theme-border,#E2E8F0)] bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_8%,transparent)]"
               >
-                {/* Background Image */}
                 <img
-                  src={b.image_url}
-                  alt={b.title || 'RWash Banner'}
-                  className="absolute inset-0 w-full h-full object-cover object-center"
+                  src={tile.image}
+                  alt={tile.title}
+                  loading="lazy"
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  onError={(e) => {
+                    const img = e.target as HTMLImageElement
+                    if (!img.dataset.failed) {
+                      img.dataset.failed = 'true'
+                      img.src = FALLBACK_SERVICE_IMAGE
+                    }
+                  }}
                 />
-                {/* Coupon Badge */}
-                {b.coupon_code && (
-                  <div className="absolute top-4 right-4 z-20 bg-amber-500/90 backdrop-blur-sm text-white text-[11px] font-black px-3 py-1.5 rounded-full shadow-lg border border-amber-400/30 flex items-center gap-1.5">
-                    <span>🏷️</span>
-                    <span>{b.coupon_code}</span>
-                  </div>
-                )}
-                {b.title && (
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex items-end justify-center p-6 pb-12">
-                    <h2 className="text-white text-xl sm:text-3xl font-black tracking-tight uppercase">
-                      {b.title}
-                    </h2>
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {/* Navigation Arrows */}
-            {banners.length > 1 && (
-              <>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveBannerIdx((prev) => (prev - 1 + banners.length) % banners.length);
-                  }}
-                  className="absolute left-2 sm:left-4 md:left-6 top-1/2 -translate-y-1/2 z-30 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-black/40 backdrop-blur-md border border-white/20 hover:bg-black/60 text-white flex items-center justify-center transition-all cursor-pointer"
-                  aria-label="Previous slide"
-                >
-                  <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6" />
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveBannerIdx((prev) => (prev + 1) % banners.length);
-                  }}
-                  className="absolute right-2 sm:right-4 md:right-6 top-1/2 -translate-y-1/2 z-30 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-black/40 backdrop-blur-md border border-white/20 hover:bg-black/60 text-white flex items-center justify-center transition-all cursor-pointer"
-                  aria-label="Next slide"
-                >
-                  <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6" />
-                </button>
-
-                {/* Dots indicator */}
-                <div className="absolute bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 flex gap-1.5 sm:gap-2">
-                  {banners.map((_, idx) => (
-                    <button
-                      key={idx}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveBannerIdx(idx);
-                      }}
-                      className={`h-1.5 sm:h-2 rounded-full transition-all duration-300 ${
-                        idx === activeBannerIdx ? 'w-5 sm:w-6 bg-[#E69D62]' : 'w-1.5 sm:w-2 bg-white/40 hover:bg-white/60'
-                      }`}
-                      aria-label={`Go to slide ${idx + 1}`}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        ) : (
-          // Minimal Brand Booking CTA when no banner is created yet
-          <div
-            onClick={() => { setModalServiceId(''); setIsBookingModalOpen(true); }}
-            className="absolute inset-0 flex items-center justify-center px-4 sm:px-6 text-center cursor-pointer group bg-gradient-to-r from-[#210E04] via-[#381403] to-[#210E04]"
-          >
-            <div className="max-w-2xl space-y-3 sm:space-y-4 z-20 flex flex-col items-center">
-              <span className="text-[#E69D62] text-[10px] sm:text-xs font-black tracking-widest uppercase">
-                Premium Doorstep Detailing
-              </span>
-              <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-white leading-tight uppercase">
-                Professional Car Care
-              </h2>
-              <div className="pt-2">
-                <button
-                  className="px-6 py-2.5 sm:px-8 sm:py-3.5 bg-[#8C471E] dark:bg-[#A65D2E] text-white font-black text-[10px] sm:text-xs uppercase tracking-wider rounded-full transition-all shadow-lg cursor-pointer hover:opacity-90"
-                >
-                  Book Wash Now
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-        </div>
+                <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" aria-hidden="true" />
+                <span className="absolute inset-x-0 top-0 p-3">
+                  <span className="on-image block text-base font-black leading-tight sm:text-lg">{tile.title}</span>
+                  <span className="on-image-muted mt-0.5 block text-[10px] font-semibold uppercase tracking-wider sm:text-[11px]">
+                    {tile.desc}
+                  </span>
+                </span>
+                <span className="absolute bottom-3 left-3 rounded-full bg-white px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-[var(--theme-p,#1E293B)] transition-transform duration-300 group-hover:scale-105">
+                  Book now
+                </span>
+              </Link>
+            </StaggerItem>
+          ))}
+        </Stagger>
       </section>
 
-      {/* 2. WHY CHOOSE US */}
-      <section className="max-w-8xl mx-auto px-6 md:px-8 space-y-12">
-        <div className="text-center max-w-xl mx-auto space-y-3">
-          <span className="text-[#A65D2E] dark:text-[#E69D62] text-xs font-extrabold uppercase tracking-widest">
+      {/* ── 2. WHY CHOOSE US ────────────────────────────────────────────── */}
+      <section className={`${section.container} ${section.y}`}>
+        <Reveal className={`${section.measure} space-y-3 text-center`}>
+          <span className={`font-extrabold uppercase tracking-[0.2em] text-[var(--theme-p,#1E293B)] ${text.body}`}>
             Excellence Guaranteed
           </span>
-          <h2 className="text-3xl md:text-5xl font-black text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight uppercase">
+          <h2 className={`font-black uppercase tracking-tight ${heading.section}`}>
             Why Choose RWash
           </h2>
-          <p className="text-[#542E16] dark:text-[#E8C8AE] text-xs md:text-sm max-w-md mx-auto font-semibold">
-            We provide high-definition detailing to match your vehicle's standards with professional care.
+          <p className={`font-medium text-[var(--theme-text2,#334155)] ${text.bodyLg}`}>
+            High-definition detailing that matches your vehicle's standards with professional care.
           </p>
-        </div>
+        </Reveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <Stagger className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
           {[
             {
               title: 'Eco Friendly Clean',
-              desc: 'We utilize safe biodegradable products and filtered water treatment setups to keep your car and the environment clean.',
-              icon: <ShieldCheck className="h-7 w-7 text-[#8C471E] dark:text-[#E69D62]" />,
-              badge: 'Safe & Clean'
+              desc: 'Safe biodegradable products and filtered water treatment setups that keep your car and the environment clean.',
+              icon: <ShieldCheck className="h-6 w-6" aria-hidden="true" />,
+              badge: 'Safe & Clean',
             },
             {
               title: 'Expert Detailing Staff',
-              desc: 'Our technicians undergo rigorous certifications and continuous training to clean and restore high-end vehicles.',
-              icon: <Award className="h-7 w-7 text-[#8C471E] dark:text-[#E69D62]" />,
-              badge: 'Certified Pro'
+              desc: 'Technicians with continuous certification and training for high-end vehicles.',
+              icon: <Award className="h-6 w-6" aria-hidden="true" />,
+              badge: 'Certified Pro',
             },
             {
               title: 'Save Scheduling Time',
-              desc: 'Book in under 2 minutes, get instant confirmation, and track your vehicle status in real time via dashboard.',
-              icon: <Clock className="h-7 w-7 text-[#8C471E] dark:text-[#E69D62]" />,
-              badge: 'Realtime Booking'
+              desc: 'Book in under two minutes, get instant confirmation, and track your vehicle status live from the dashboard.',
+              icon: <Clock className="h-6 w-6" aria-hidden="true" />,
+              badge: 'Realtime Booking',
             },
           ].map((item) => (
-            <div key={item.title} className="group relative p-8 bg-white dark:bg-[#210E04] text-[#3D1E0B] dark:text-[#FFF5EB] rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] shadow-xs hover:border-[#8C471E] hover:shadow-xl hover:scale-[1.02] transition-all duration-300">
-              <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                  <div className="w-14 h-14 rounded-2xl bg-[#FDF0E6] dark:bg-[#2E1002] flex items-center justify-center group-hover:scale-110 transition-transform duration-300 border border-[#E6CBB2]/50 dark:border-[#52270D]">
+            <StaggerItem key={item.title}>
+              <Card size="lg" className="group h-full transition-transform duration-300 hover:-translate-y-0.5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--theme-border,#E2E8F0)] bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_10%,transparent)] text-[var(--theme-p,#1E293B)] transition-transform duration-300 group-hover:scale-105">
                     {item.icon}
                   </div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#8C471E] dark:text-[#E69D62] px-3 py-1 bg-[#FDF0E6] dark:bg-[#2E1002] rounded-full border border-[#E6CBB2] dark:border-[#52270D]">
-                    {item.badge}
-                  </span>
+                  <Badge tone="accent">{item.badge}</Badge>
                 </div>
-                <div className="space-y-2">
-                  <h3 className="font-extrabold text-xl text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight">{item.title}</h3>
-                  <p className="text-[#542E16] dark:text-[#E8C8AE] text-xs leading-relaxed font-medium">{item.desc}</p>
-                </div>
-              </div>
-            </div>
+                <h3 className={`mt-6 font-extrabold tracking-tight ${text.title}`}>{item.title}</h3>
+                <p className={`mt-2 font-medium leading-relaxed text-[var(--theme-text2,#334155)] ${text.body}`}>
+                  {item.desc}
+                </p>
+              </Card>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       </section>
 
-      {/* 3. FEATURED SERVICES */}
-      <section className="max-w-8xl mx-auto px-6 md:px-8 space-y-12">
-        <div className="flex items-end justify-between border-b border-[#E6CBB2] dark:border-[#52270D] pb-4">
+      {/* ── 3. FEATURED SERVICES ────────────────────────────────────────── */}
+      <section className={`${section.container} ${section.y}`}>
+        <Reveal className="flex flex-col gap-4 border-b border-[var(--theme-border,#E2E8F0)] pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="text-2xl font-black text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight uppercase">Featured Service Packages</h2>
-            <p className="text-[#542E16] dark:text-[#E8C8AE] text-xs mt-0.5 font-semibold">Our most popular wash solutions.</p>
+            <h2 className={`font-black uppercase tracking-tight ${heading.section}`}>
+              Featured Service Packages
+            </h2>
+            <p className={`mt-1 font-medium text-[var(--theme-text2,#334155)] ${text.body}`}>
+              Our most popular wash solutions.
+            </p>
           </div>
-          <Link to="/services" className="text-xs font-bold text-[#8C471E] dark:text-[#E69D62] hover:underline flex items-center gap-1">
-            <span>View Catalog</span> <ChevronRight className="h-3.5 w-3.5" />
+          <Link
+            to="/#all-services"
+            className="group inline-flex items-center gap-1 text-xs font-bold text-[var(--theme-p,#1E293B)] transition-opacity hover:opacity-80"
+          >
+            <span>View Catalogue</span>
+            <ChevronRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
           </Link>
-        </div>
+        </Reveal>
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
             {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className="bg-white dark:bg-[#210E04] rounded-3xl border border-[#E6CBB2]/50 dark:border-[#52270D]/50 overflow-hidden shadow-xs p-5 flex flex-col justify-between min-h-[360px] animate-pulse animate-shimmer"
-              >
-                <div className="space-y-4">
-                  <div className="h-44 bg-[#E6CBB2]/20 dark:bg-[#52270D]/30 rounded-2xl w-full" />
-                  <div className="h-5 bg-[#E6CBB2]/30 dark:bg-[#52270D]/40 rounded-full w-2/3" />
-                  <div className="space-y-2">
-                    <div className="h-3 bg-[#E6CBB2]/15 dark:bg-[#52270D]/20 rounded-full w-full" />
-                    <div className="h-3 bg-[#E6CBB2]/15 dark:bg-[#52270D]/20 rounded-full w-4/5" />
-                  </div>
-                </div>
-                <div className="pt-4 border-t border-[#E6CBB2]/30 dark:border-[#52270D]/30 flex items-center justify-between">
-                  <div className="h-6 w-20 bg-[#8C471E]/20 dark:bg-[#A65D2E]/20 rounded-lg" />
-                  <div className="h-9 w-24 bg-[#8C471E]/30 dark:bg-[#A65D2E]/30 rounded-xl" />
-                </div>
-              </div>
+              <Card key={n} size="md" className="overflow-hidden p-5">
+                <Skeleton className="h-44 w-full rounded-2xl" />
+                <Skeleton className="mt-5 h-5 w-2/3" />
+                <Skeleton className="mt-3 h-3 w-full" />
+                <Skeleton className="mt-2 h-3 w-4/5" />
+              </Card>
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {services.slice(0, 3).map((s) => (
-              <div key={s.id} className="bg-white dark:bg-[#210E04] rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] overflow-hidden shadow-xs hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between">
-                <div>
-                  <div className="h-44 bg-[#FDF0E6] dark:bg-[#120702] relative overflow-hidden flex items-center justify-center">
+          <Stagger className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {services.slice(0, 3).map((s) => {
+              const pricing = getServicePricing(s)
+
+              return (
+                <StaggerItem key={s.id}>
+                <motion.article
+                  whileHover={{ y: -6 }}
+                  transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+                  className="group flex h-full flex-col overflow-hidden rounded-[var(--card-radius,22px)] border border-[var(--theme-border,#E2E8F0)] bg-[var(--theme-card,#fff)] elev-sm transition-[box-shadow,border-color,transform] duration-300 hover:elev-md hover:border-[var(--theme-p,#1E293B)]"
+                >
+                  <div className="relative aspect-[4/3] overflow-hidden bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_8%,transparent)]">
                     <img
-                      src={s.image_url || 'https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=800&q=80'}
+                      src={s.image_url || FALLBACK_SERVICE_IMAGE}
                       alt={s.name}
-                      className="w-full h-full object-cover"
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-[900ms] ease-out group-hover:scale-[1.06]"
                       onError={(e) => {
-                        const img = e.target as HTMLImageElement;
+                        const img = e.target as HTMLImageElement
                         if (!img.dataset.failed) {
-                          img.dataset.failed = 'true';
-                          img.src = 'https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=800&q=80';
+                          img.dataset.failed = 'true'
+                          img.src = FALLBACK_SERVICE_IMAGE
                         }
                       }}
                     />
-                    <span className="absolute top-3 left-3 bg-[#3D1E0B]/90 backdrop-blur-xs text-[#FFF5EB] text-[10px] font-bold px-3 py-1 rounded-full border border-amber-500/20">
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+
+                    <span className="absolute left-4 top-4 inline-flex items-center rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white backdrop-blur-md">
                       {s.category || 'Standard'}
                     </span>
+                    {pricing.hasDiscount && (
+                      <span className={`absolute right-4 top-4 rounded-full bg-white px-3 py-1 font-black uppercase tracking-wider text-[var(--theme-p,#1E293B)] ${text.tiny}`}>
+                        {pricing.discountPercent}% off
+                      </span>
+                    )}
                   </div>
-                  <div className="p-5 space-y-2 text-left">
-                    <h3 className="font-bold text-[#3D1E0B] dark:text-[#FFF5EB] text-base truncate">{s.name}</h3>
-                    <p className="text-[#542E16] dark:text-[#E8C8AE] text-xs leading-relaxed line-clamp-2 h-9 font-semibold">
-                      {s.description || 'No description provided.'}
+
+                  <div className="flex flex-1 flex-col p-5 sm:p-6">
+                    <div className="flex items-start justify-between gap-4">
+                      <h3 className={`min-w-0 font-extrabold leading-snug tracking-tight transition-colors duration-200 group-hover:text-[var(--theme-p,#1E293B)] ${text.title}`}>
+                        {s.name}
+                      </h3>
+                      <div className="flex shrink-0 flex-col items-end rounded-xl bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_10%,transparent)] px-3 py-1.5">
+                        {pricing.hasDiscount && (
+                          <span className={`font-bold text-[var(--theme-text2,#334155)] line-through ${text.tiny}`}>
+                            ₹{formatServicePrice(pricing.originalPrice)}
+                          </span>
+                        )}
+                        <span className="text-sm font-black tabular-nums text-[var(--theme-p,#1E293B)]">
+                          ₹{formatServicePrice(pricing.finalPrice)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="mt-3 line-clamp-2 min-h-[2.75rem] text-sm font-medium leading-relaxed text-[var(--theme-text2,#334155)]">
+                      {s.description || 'Professional doorstep detailing tailored for your vehicle.'}
                     </p>
+
+                    <div className="mt-5 border-t border-[var(--theme-border,#E2E8F0)] pt-4">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => openBooking(s.id)}
+                        className="w-full"
+                      >
+                        Book now
+                      </Button>
+                    </div>
                   </div>
-                </div>
-                <div className="px-5 pb-5 pt-3 border-t border-[#E6CBB2] dark:border-[#52270D] flex items-center justify-between">
-                  <span className="text-xl font-black text-[#8C471E] dark:text-[#E69D62]">₹{parseFloat(s.price.toString()).toFixed(2)}</span>
-                  <button
-                    onClick={() => { setModalServiceId(s.id); setIsBookingModalOpen(true); }}
-                    className="px-4 py-2 bg-[#8C471E] hover:bg-[#6D3412] dark:bg-[#A65D2E] dark:hover:bg-[#8C471E] text-white font-bold text-[10px] rounded-xl transition-all cursor-pointer uppercase shadow-xs"
-                  >
-                    Book Now
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+                </motion.article>
+                </StaggerItem>
+              )
+            })}
+          </Stagger>
         )}
       </section>
 
-      {/* 4. DETAILING ACADEMY - DYNAMIC FROM SUPABASE */}
-      <section className="max-w-8xl mx-auto px-6 md:px-8 space-y-20">
-        <div className="text-center max-w-xl mx-auto space-y-3">
-          <span className="text-[#A65D2E] dark:text-[#E69D62] text-xs font-extrabold uppercase tracking-widest">
+      {/* ── 4. DETAILING ACADEMY ────────────────────────────────────────── */}
+      <section className={`${section.container} ${section.y}`}>
+        <Reveal className={`${section.measure} space-y-3 text-center`}>
+          <span className={`font-extrabold uppercase tracking-[0.2em] text-[var(--theme-p,#1E293B)] ${text.body}`}>
             Detailing Academy
           </span>
-          <h2 className="text-3xl md:text-5xl font-black text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight uppercase">
+          <h2 className={`font-black uppercase tracking-tight ${heading.section}`}>
             Professional Procedures
           </h2>
-          <p className="text-[#542E16] dark:text-[#E8C8AE] text-xs md:text-sm max-w-sm mx-auto font-semibold">
-            Explore the specialized workflows we apply to wash, refine, and protect your vehicle.
+          <p className={`font-medium text-[var(--theme-text2,#334155)] ${text.bodyLg}`}>
+            The specialised workflows we use to wash, refine, and protect your vehicle.
           </p>
-        </div>
+        </Reveal>
 
-        <div className="space-y-24">
+        <div className="mt-12 space-y-24">
           {activeBlogsList.map((b, idx) => (
-            <div 
-              key={b.id} 
-              className={`flex flex-col ${idx % 2 === 1 ? 'lg:flex-row-reverse' : 'lg:flex-row'} items-center gap-12 lg:gap-16`}
-            >
-              <div className="w-full lg:w-1/2 h-[260px] sm:h-[350px] md:h-[450px] rounded-3xl overflow-hidden shadow-2xl relative border border-[#E6CBB2] dark:border-[#52270D]">
-                <img 
-                  src={b.image_url} 
-                  alt={b.title} 
-                  className="w-full h-full object-cover"
-                />
-                <span className="absolute top-4 left-4 bg-[#8C471E] dark:bg-[#A65D2E] text-white text-[9px] font-black uppercase px-3.5 py-1.5 rounded-full tracking-wider shadow-md border border-amber-400/20">
-                  {b.stage_number}
-                </span>
-              </div>
-              <div className="w-full lg:w-1/2 space-y-6 text-left">
-                <span className="text-[#A65D2E] dark:text-[#E69D62] text-xs font-bold uppercase tracking-widest">{b.category}</span>
-                <h3 className="text-3xl md:text-4xl font-black text-[#3D1E0B] dark:text-[#FFF5EB] leading-tight uppercase">
-                  {b.title}
-                </h3>
-                <p className="text-[#542E16] dark:text-[#E8C8AE] text-xs md:text-sm leading-relaxed font-semibold">
-                  {b.description}
-                </p>
-                
-                <ul className="space-y-3.5 text-xs text-[#542E16] dark:text-[#E8C8AE] font-semibold">
-                  <li className="flex items-start gap-2.5">
-                    <span className="w-5 h-5 rounded-full bg-[#8C471E] dark:bg-[#A65D2E] text-white flex items-center justify-center text-[10px] font-bold mt-0.5 flex-shrink-0">✓</span>
-                    <span className="text-[#3D1E0B] dark:text-[#FFF5EB] font-bold">Professional grade eco-cleansers designed to suspend dirt and minimize contact scratching.</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span className="w-5 h-5 rounded-full bg-[#8C471E] dark:bg-[#A65D2E] text-white flex items-center justify-center text-[10px] font-bold mt-0.5 flex-shrink-0">✓</span>
-                    <span className="text-[#3D1E0B] dark:text-[#FFF5EB] font-bold">Detailed inspections of finish thickness and texture before any treatment.</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 5. REVIEWS - DYNAMIC FROM SUPABASE */}
-      <section className="bg-white dark:bg-[#210E04] text-[#3D1E0B] dark:text-[#FFF5EB] py-16 rounded-3xl border border-[#E6CBB2] dark:border-[#52270D] max-w-8xl mx-auto px-6 md:px-8 shadow-xs">
-        <div className="text-center max-w-lg mx-auto mb-12 space-y-2">
-          <span className="text-xs font-extrabold text-[#A65D2E] dark:text-[#E69D62] uppercase tracking-widest">Client Testimonials</span>
-          <h2 className="text-2xl md:text-3xl font-black tracking-tight uppercase text-[#3D1E0B] dark:text-[#FFF5EB]">What Our Customers Say</h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {activeReviewsList.map((item) => (
-            <div key={item.id} className="p-6 bg-[#FDF0E6] dark:bg-[#120702] rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] space-y-4 text-left">
-              <div className="flex gap-1">
-                {Array.from({ length: item.rating }).map((_, rIdx) => (
-                  <Star key={rIdx} className="h-4.5 w-4.5 fill-amber-500 text-amber-500" />
-                ))}
-              </div>
-              <p className="text-xs italic leading-relaxed text-[#542E16] dark:text-[#E8C8AE] font-semibold">
-                "{item.comment || 'Awesome car wash and detailing service! Highly recommended.'}"
-              </p>
-              <div className="pt-2 border-t border-[#E6CBB2] dark:border-[#52270D] flex justify-between items-center">
-                <div>
-                  <div className="font-black text-xs text-[#3D1E0B] dark:text-[#FFF5EB]">{item.customers?.name || 'Customer'}</div>
-                  <span className="text-[9px] font-extrabold uppercase text-[#8C471E] dark:text-[#E69D62]">{item.services?.name || 'Wash Package'}</span>
-                </div>
-                <MessageSquare className="h-4 w-4 text-[#A65D2E] dark:text-[#E69D62]" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 6. FAQs */}
-      <section className="max-w-4xl mx-auto px-6 space-y-8">
-        <div className="text-center space-y-2">
-          <span className="text-xs font-extrabold text-[#A65D2E] dark:text-[#E69D62] uppercase tracking-widest">Common Inquiries</span>
-          <h2 className="text-2xl font-black text-[#3D1E0B] dark:text-[#FFF5EB] tracking-tight uppercase">Frequently Asked Questions</h2>
-        </div>
-
-        <div className="space-y-4">
-          {faqs.map((faq, idx) => (
-            <div key={idx} className="bg-white dark:bg-[#210E04] rounded-2xl border border-[#E6CBB2] dark:border-[#52270D] overflow-hidden transition-all duration-300 shadow-xs">
-              <button
-                onClick={() => setOpenFaqIdx(openFaqIdx === idx ? null : idx)}
-                className="w-full px-6 py-4 text-left flex justify-between items-center font-bold text-[#3D1E0B] dark:text-[#FFF5EB] hover:text-[#8C471E] dark:hover:text-[#E69D62] transition-colors focus:outline-none cursor-pointer"
+            <Reveal key={b.id}>
+              <div
+                className={`flex flex-col items-center gap-10 lg:gap-16 ${
+                  idx % 2 === 1 ? 'lg:flex-row-reverse' : 'lg:flex-row'
+                }`}
               >
-                <span className="text-sm font-extrabold">{faq.q}</span>
-                <ChevronDown className={`h-4 w-4 text-[#8C471E] dark:text-[#E69D62] transition-transform duration-300 ${openFaqIdx === idx ? 'transform rotate-180' : ''}`} />
-              </button>
-              {openFaqIdx === idx && (
-                <div className="px-6 pb-5 text-xs text-[#542E16] dark:text-[#E8C8AE] leading-relaxed border-t border-[#E6CBB2] dark:border-[#52270D] pt-4 font-semibold text-left">
-                  {faq.a}
+                <div
+                  className="relative h-[260px] w-full overflow-hidden border border-[var(--theme-border,#E2E8F0)] sm:h-[340px] md:h-[440px] lg:w-1/2"
+                  style={{ borderRadius: 'var(--card-radius, 22px)' }}
+                >
+                  <img
+                    src={b.image_url}
+                    alt={b.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover"
+                  />
+                  <span className="absolute left-4 top-4 rounded-full border border-white/20 bg-black/55 px-3.5 py-1.5 text-[9px] font-black uppercase tracking-wider text-white backdrop-blur-sm">
+                    {b.stage_number}
+                  </span>
                 </div>
-              )}
-            </div>
+
+                <div className="w-full space-y-5 text-left lg:w-1/2">
+                  <span className={`font-bold uppercase tracking-[0.18em] text-[var(--theme-p,#1E293B)] ${text.body}`}>
+                    {b.category}
+                  </span>
+                  <h3 className={`font-black uppercase leading-tight tracking-tight ${heading.section}`}>
+                    {b.title}
+                  </h3>
+                  <p className={`font-medium leading-relaxed text-[var(--theme-text2,#334155)] ${text.bodyLg}`}>
+                    {b.description}
+                  </p>
+
+                  <ul className={`space-y-3 font-medium text-[var(--theme-text2,#334155)] ${text.body}`}>
+                    {[
+                      'Professional-grade eco-cleansers that suspend dirt and minimise contact scratching.',
+                      'Detailed inspection of finish thickness and texture before any treatment is applied.',
+                    ].map((point) => (
+                      <li key={point} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--theme-p,#1E293B)] text-[10px] font-bold text-white">
+                          ✓
+                        </span>
+                        <span className="font-semibold text-[var(--theme-text,#0F172A)]">{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </Reveal>
           ))}
         </div>
+      </section>
+
+      {/* ── 5. REVIEWS ──────────────────────────────────────────────────── */}
+      <section className={`${section.container} ${section.y}`}>
+        <Reveal className="mx-auto max-w-lg space-y-2 text-center">
+          <span className={`font-extrabold uppercase tracking-[0.2em] text-[var(--theme-p,#1E293B)] ${text.body}`}>
+            Client Testimonials
+          </span>
+          <h2 className={`font-black uppercase tracking-tight ${heading.section}`}>
+            What Our Customers Say
+          </h2>
+        </Reveal>
+
+        <Stagger className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+          {activeReviewsList.map((item) => (
+            <StaggerItem key={item.id}>
+              <Card size="md" className="flex h-full flex-col gap-4 text-left">
+                <div className="flex gap-1" aria-label={`${item.rating} out of 5 stars`}>
+                  {Array.from({ length: item.rating }).map((_, rIdx) => (
+                    <Star
+                      key={rIdx}
+                      className="h-4 w-4 fill-[var(--theme-p,#1E293B)] text-[var(--theme-p,#1E293B)]"
+                      aria-hidden="true"
+                    />
+                  ))}
+                </div>
+                <p className="flex-1 font-medium italic leading-relaxed text-[var(--theme-text2,#334155)]">
+                  “{item.comment || 'Awesome car wash and detailing service! Highly recommended.'}”
+                </p>
+                <div className="flex items-center justify-between border-t border-[var(--theme-border,#E2E8F0)] pt-4">
+                  <div>
+                    <div className="text-xs font-black">{item.customers?.name || 'Customer'}</div>
+                    <span className={`font-extrabold uppercase tracking-wider text-[var(--theme-p,#1E293B)] ${text.micro}`}>
+                      {item.services?.name || 'Wash Package'}
+                    </span>
+                  </div>
+                  <MessageSquare className="h-4 w-4 text-[var(--theme-p,#1E293B)]" aria-hidden="true" />
+                </div>
+              </Card>
+            </StaggerItem>
+          ))}
+        </Stagger>
+      </section>
+
+      {/* ── 6. FAQ ──────────────────────────────────────────────────────── */}
+      <section className={`mx-auto max-w-3xl px-6 md:px-8 ${section.y}`}>
+        <Reveal className="space-y-2 text-center">
+          <span className={`font-extrabold uppercase tracking-[0.2em] text-[var(--theme-p,#1E293B)] ${text.body}`}>
+            Common Inquiries
+          </span>
+          <h2 className={`font-black uppercase tracking-tight ${heading.section}`}>
+            Frequently Asked Questions
+          </h2>
+        </Reveal>
+
+        <Reveal className="mt-10">
+          <Accordion type="single" collapsible defaultValue="faq-0" className="space-y-3">
+            {faqs.map((faq, idx) => (
+              <AccordionItem key={faq.q} value={`faq-${idx}`}>
+                <AccordionTrigger>{faq.q}</AccordionTrigger>
+                <AccordionContent>{faq.a}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </Reveal>
+      </section>
+
+      {/* ── 7. CLOSING CTA ──────────────────────────────────────────────── */}
+      <section className={`${section.container} ${section.y}`}>
+        <Reveal>
+          <div
+            className="relative overflow-hidden bg-[var(--theme-btn,#1E293B)] px-6 py-14 text-center text-[var(--theme-btn-text,#fff)] md:px-14"
+            style={{ borderRadius: 'var(--card-radius, 22px)' }}
+          >
+            <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-black/10 blur-3xl" />
+            <div className="relative mx-auto max-w-2xl space-y-5">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3.5 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] backdrop-blur-md">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Slots available this week
+              </span>
+              <h2 className={`font-black uppercase tracking-tight ${heading.section}`}>
+                Your car deserves the professional finish
+              </h2>
+              <p className={`font-medium text-white/85 ${text.bodyLg}`}>
+                Pick a slot, pick a package, and track the whole job live from your dashboard.
+              </p>
+              <Button
+                size="lg"
+                onClick={() => openBooking()}
+                className="bg-[var(--theme-card,#fff)] text-[var(--theme-btn,#1E293B)] hover:bg-white elev-sm"
+              >
+                Book a Wash
+              </Button>
+            </div>
+          </div>
+        </Reveal>
       </section>
 
       {/* BOOKING MODAL GATE */}

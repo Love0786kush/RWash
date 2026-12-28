@@ -1,7 +1,7 @@
+-- !!! DO NOT RUN !!! [audit 2026-12-06] This file created anon storage write policies and must never be executed. The live policies live in zzzz_security_hardening_final.sql.
 -- ====================================================================
 -- FIX: Supabase Storage RLS Policies for "rwash-images" Bucket
--- Run this in your Supabase SQL Editor:
--- https://supabase.com/dashboard/project/ehwmwqqetgcbswzyhwod/sql/new
+-- (disabled by audit 2026-12-06 — do NOT run this file, not even in the SQL Editor)
 -- ====================================================================
 
 -- 1. Ensure the bucket exists and is set to PUBLIC
@@ -37,21 +37,8 @@ CREATE POLICY "Public Read rwash-images"
 ON storage.objects FOR SELECT 
 USING (bucket_id = 'rwash-images');
 
--- Public insert (allows services, banners, and profile uploads)
-CREATE POLICY "Public Insert rwash-images" 
-ON storage.objects FOR INSERT 
-WITH CHECK (bucket_id = 'rwash-images');
-
--- Public update (allows updating/replacing existing images)
-CREATE POLICY "Public Update rwash-images" 
-ON storage.objects FOR UPDATE 
-USING (bucket_id = 'rwash-images')
-WITH CHECK (bucket_id = 'rwash-images');
-
--- Public delete (allows removing deleted service/banner images)
-CREATE POLICY "Public Delete rwash-images" 
-ON storage.objects FOR DELETE 
-USING (bucket_id = 'rwash-images');
+-- [audit 2026-12-06] open anon storage INSERT/UPDATE/DELETE policies removed; final
+-- least-privilege storage policies live in zzzz_security_hardening_final.sql (section 7).
 
 -- 4. Verify bucket configuration
 SELECT id, name, public, file_size_limit FROM storage.buckets WHERE id = 'rwash-images';

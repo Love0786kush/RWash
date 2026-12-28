@@ -6,23 +6,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 const PROJECT = Deno.env.get('FIREBASE_PROJECT_ID') || 'carwash-7c308'
 const FCM_URL = 'https://fcm.googleapis.com/v1/projects/' + PROJECT + '/messages:send'
 
-const DEFAULT_ORIGINS = [
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:5174',
-  'https://rwash.com',
-  'https://www.rwash.com',
-  'https://rwash.in',
-  'https://www.rwash.in',
-]
-
-function allowed(origin: string | null): boolean {
-  if (!origin) return true
-  const configured = (Deno.env.get('ALLOWED_ORIGINS') || '')
-    .split(',').map((s) => s.trim()).filter(Boolean)
-  return [...DEFAULT_ORIGINS, ...configured].includes(origin)
-}
+import { isAllowedOrigin as allowed } from '../_shared/origins.ts'
 
 function base64Url(input: Uint8Array | string): string {
   const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input

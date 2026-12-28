@@ -1,5 +1,11 @@
+// Garage — the customer's registered vehicles.
+//
+// Cards use the shared kit, the form uses the shared Input/Select primitives,
+// and every action is text-only (no icons in buttons) with a spinner-only
+// loading state.
+
 import React, { useEffect, useState } from 'react'
-import { Plus, Edit2, Trash2, Car, Upload, Image as ImageIcon, Globe, CheckCircle2 } from 'lucide-react'
+import { Car, Image as ImageIcon } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useClientAuth } from '../context/ClientAuthContext'
 import { useToast } from '../context/ToastContext'
@@ -7,17 +13,20 @@ import { SkeletonLoader } from '../components/Spinner'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { compressImageWithStats } from '../utils/imageCompressor'
+import type { Vehicle } from '../types'
+import { Button, LoadingCircle } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Input, Label } from '../components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select'
+import { Reveal, Stagger, StaggerItem } from '../components/Motion'
 
-interface Vehicle {
-  id: string;
-  brand: string;
-  model: string;
-  vehicle_type: string;
-  vehicle_number: string;
-  color: string;
-  image_url?: string | null;
-  created_at?: string;
-}
+const BODY_TYPES = ['Sedan', 'SUV', 'Truck', 'Hatchback', 'Van'] as const
 
 export const ClientVehicles: React.FC = () => {
   const { user } = useClientAuth()
@@ -126,9 +135,9 @@ export const ClientVehicles: React.FC = () => {
 
         const { error: uploadError } = await supabase.storage
           .from('rwash-images')
-          .upload(filePath, compressed, { 
+          .upload(filePath, compressed, {
             contentType: compressed.type,
-            upsert: false 
+            upsert: false
           })
 
         if (!uploadError) {
@@ -250,103 +259,95 @@ export const ClientVehicles: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 animate-fade-in text-left">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">My Vehicles Garage</h1>
-          <p className="text-slate-600 dark:text-slate-400 text-xs mt-0.5 font-medium">Manage and monitor cars registered to your dashboard profiles.</p>
+    <div className="space-y-6 text-left">
+      <Reveal>
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-[var(--theme-text,#0F172A)]">
+              My Garage
+            </h1>
+            <p className="mt-0.5 text-xs font-medium text-[var(--theme-text2,#334155)]">
+              Manage the cars registered to your profile.
+            </p>
+          </div>
+          <Button onClick={openAddModal}>Add Vehicle</Button>
         </div>
-        <button
-          onClick={openAddModal}
-          className="flex items-center justify-center gap-1.5 px-4.5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-bold text-xs rounded-xl transition-all shadow-md cursor-pointer uppercase tracking-wider"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Add Vehicle</span>
-        </button>
-      </div>
+      </Reveal>
 
       {loading ? (
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <Card className="elev-sm p-6">
           <SkeletonLoader rows={3} />
-        </div>
+        </Card>
       ) : vehicles.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 py-16 text-center shadow-xs">
-          <div className="w-14 h-14 bg-slate-50 dark:bg-slate-800 rounded-2xl flex items-center justify-center text-slate-400 mx-auto mb-4 border border-slate-200 dark:border-slate-700">
+        <Card className="elev-sm py-16 text-center">
+          <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--theme-border,#E2E8F0)] bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_8%,transparent)] text-[var(--theme-p,#1E293B)]">
             <Car className="h-6 w-6" />
-          </div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">No Vehicles Registered</h3>
-          <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-1 max-w-xs mx-auto font-medium">
+          </span>
+          <h3 className="text-sm font-bold text-[var(--theme-text,#0F172A)]">No Vehicles Registered</h3>
+          <p className="mx-auto mt-1 max-w-xs text-[11px] font-medium text-[var(--theme-text2,#334155)]">
             Add your car details here to speed up detailing slot bookings.
           </p>
-        </div>
+        </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <Stagger className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3" gap={0.06}>
           {vehicles.map((v) => {
             const finalImage = v.image_url || bodyPresets[v.vehicle_type] || bodyPresets.Sedan
             return (
-              <div
-                key={v.id}
-                className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden hover:shadow-xl transition-all duration-300 flex flex-col group"
-              >
-                {/* Vehicle Thumbnail Cover */}
-                <div className="h-40 w-full overflow-hidden relative bg-slate-100 dark:bg-slate-950 flex items-center justify-center">
-                  <img 
-                    src={finalImage} 
-                    alt={`${v.brand} ${v.model}`} 
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 to-transparent z-10" />
-                  
-                  {/* Floating type badge */}
-                  <span className="absolute top-3 left-3 z-20 bg-slate-900/80 backdrop-blur-xs text-white text-[9px] font-black uppercase px-2.5 py-1 rounded-full border border-white/10 tracking-wider">
-                    {v.vehicle_type}
-                  </span>
-                  
-                  {/* Overlaid Brand title */}
-                  <div className="absolute bottom-3 left-4 z-20 text-left">
-                    <div className="font-extrabold text-base leading-tight drop-shadow-sm text-white">
-                      {v.brand} {v.model}
-                    </div>
-                  </div>
-                </div>
+              <StaggerItem key={v.id}>
+                <Card className="group flex h-full flex-col overflow-hidden p-0 transition-shadow duration-300 hover:elev-lg">
+                  {/* Vehicle cover */}
+                  <div className="relative h-40 w-full overflow-hidden bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_8%,transparent)]">
+                    <img
+                      src={finalImage}
+                      alt={`${v.brand} ${v.model}`}
+                      className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
-                {/* Details list */}
-                <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-500 dark:text-slate-400 font-bold uppercase">License Plate</span>
-                      <span className="text-slate-900 dark:text-white font-black uppercase bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">
-                        {v.vehicle_number}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-500 dark:text-slate-400 font-bold uppercase">Body Color</span>
-                      <span className="text-slate-900 dark:text-white font-bold">{v.color}</span>
+                    <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/55 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-white backdrop-blur-sm">
+                      {v.vehicle_type}
+                    </span>
+
+                    <div className="absolute bottom-3 left-4 right-4">
+                      <p className="on-image font-extrabold text-base leading-tight drop-shadow-sm">
+                        {v.brand} {v.model}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Actions buttons */}
-                  <div className="flex gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-                    <button
-                      onClick={() => openEditModal(v)}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-slate-700 dark:text-slate-200 font-bold text-[10px] uppercase tracking-wider transition-colors cursor-pointer"
-                    >
-                      <Edit2 className="h-3.5 w-3.5" />
-                      <span>Edit details</span>
-                    </button>
-                    <button
-                      onClick={() => triggerDelete(v)}
-                      className="px-3.5 py-2 border border-slate-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/20 text-slate-500 dark:text-slate-400 hover:text-rose-600 rounded-xl transition-all cursor-pointer"
-                      title="Delete vehicle"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                  {/* Details */}
+                  <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+                    <dl className="space-y-2">
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <dt className="font-bold uppercase text-[var(--theme-text2,#334155)]">
+                          License Plate
+                        </dt>
+                        <dd className="rounded-lg bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_10%,transparent)] px-2.5 py-1 text-[11px] font-black uppercase text-[var(--theme-text,#0F172A)]">
+                          {v.vehicle_number}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <dt className="font-bold uppercase text-[var(--theme-text2,#334155)]">
+                          Body Color
+                        </dt>
+                        <dd className="font-bold text-[var(--theme-text,#0F172A)]">{v.color}</dd>
+                      </div>
+                    </dl>
+
+                    <div className="flex gap-2.5 border-t border-[var(--theme-border,#E2E8F0)] pt-3">
+                      <Button variant="outline" size="sm" className="flex-1" onClick={() => openEditModal(v)}>
+                        Edit details
+                      </Button>
+                      <Button variant="danger" size="sm" onClick={() => triggerDelete(v)}>
+                        Remove
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              </div>
+                </Card>
+              </StaggerItem>
             )
           })}
-        </div>
+        </Stagger>
       )}
 
       {/* Add/Edit Modal */}
@@ -356,127 +357,106 @@ export const ClientVehicles: React.FC = () => {
         title={currentVehicle ? 'Edit Vehicle Profile' : 'Register New Vehicle'}
       >
         <form onSubmit={handleFormSubmit} className="space-y-5 text-left">
-          
-          {/* Photo Uploader Container */}
-          <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-            <label className="block text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase tracking-wider">
-              Vehicle Photo
-            </label>
-            
-            <div className="flex flex-col sm:flex-row items-center gap-4">
-              <div className="w-24 h-16 rounded-xl bg-slate-100 dark:bg-slate-900 overflow-hidden border border-slate-200 dark:border-slate-800 flex items-center justify-center flex-shrink-0">
+          {/* Photo uploader */}
+          <div className="space-y-3 rounded-2xl border border-[var(--theme-border,#E2E8F0)] bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_5%,transparent)] p-4">
+            <Label>Vehicle Photo</Label>
+
+            <div className="flex flex-col items-center gap-4 sm:flex-row">
+              <div className="flex h-16 w-24 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--theme-border,#E2E8F0)] bg-[var(--theme-card,#fff)]">
                 {imageUrl ? (
-                  <img src={imageUrl} alt="Thumbnail preview" className="w-full h-full object-cover" />
+                  <img src={imageUrl} alt="Thumbnail preview" className="h-full w-full object-cover" />
                 ) : (
-                  <ImageIcon className="h-6 w-6 text-slate-400" />
+                  <ImageIcon className="h-6 w-6 text-[var(--theme-text2,#334155)]" />
                 )}
               </div>
-              
-              <div className="flex-1 w-full">
-                <label className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-dashed border-slate-300 dark:border-slate-700 hover:border-primary-600 rounded-xl text-[10px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer">
-                  <Upload className="h-3.5 w-3.5" />
-                  <span>{uploading ? 'Uploading...' : 'Upload Image'}</span>
-                  <input 
-                    type="file" 
-                    accept="image/*" 
-                    onChange={handleImageUpload} 
-                    className="hidden" 
+
+              <div className="w-full flex-1">
+                <label className="flex w-full cursor-pointer items-center justify-center rounded-xl border border-dashed border-[var(--theme-border,#E2E8F0)] px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-[var(--theme-text2,#334155)] transition-colors duration-200 hover:border-[var(--theme-p,#1E293B)] hover:bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_7%,transparent)] hover:text-[var(--theme-p,#1E293B)]">
+                  {uploading ? <LoadingCircle className="h-3.5 w-3.5" /> : <span>Upload Image</span>}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    className="hidden"
                   />
                 </label>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Brand / Manufacturer *
-              </label>
-              <input
+              <Label htmlFor="vehicle-brand">Brand / Manufacturer *</Label>
+              <Input
+                id="vehicle-brand"
                 type="text"
                 required
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
                 placeholder="e.g. Tesla, Toyota"
-                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
               />
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Model Name *
-              </label>
-              <input
+              <Label htmlFor="vehicle-model">Model Name *</Label>
+              <Input
+                id="vehicle-model"
                 type="text"
                 required
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 placeholder="e.g. Model Y, Fortuner"
-                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
               />
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                License Plate Number *
-              </label>
-              <input
+              <Label htmlFor="vehicle-number">License Plate Number *</Label>
+              <Input
+                id="vehicle-number"
                 type="text"
                 required
                 value={vehicleNumber}
                 onChange={(e) => setVehicleNumber(e.target.value)}
                 placeholder="e.g. HR-26-AB-1234"
-                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
               />
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Vehicle Color *
-              </label>
-              <input
+              <Label htmlFor="vehicle-color">Vehicle Color *</Label>
+              <Input
+                id="vehicle-color"
                 type="text"
                 required
                 value={color}
                 onChange={(e) => setColor(e.target.value)}
                 placeholder="e.g. Metallic Black"
-                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Body Type
-              </label>
-              <select
-                value={vehicleType}
-                onChange={(e) => setVehicleType(e.target.value)}
-                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
-              >
-                <option value="Sedan">Sedan / Coupe</option>
-                <option value="SUV">SUV / Crossover</option>
-                <option value="Truck">Truck / Pickup</option>
-                <option value="Hatchback">Hatchback</option>
-                <option value="Van">Van / Minivan</option>
-              </select>
+              <Label>Body Type</Label>
+              <Select value={vehicleType} onValueChange={setVehicleType}>
+                <SelectTrigger aria-label="Body type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BODY_TYPES.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setIsFormOpen(false)}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl transition-colors cursor-pointer"
-            >
+          <div className="flex justify-end gap-3 border-t border-[var(--theme-border,#E2E8F0)] pt-4">
+            <Button variant="ghost" type="button" onClick={() => setIsFormOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-4 py-2 text-xs font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-xl transition-all shadow-md cursor-pointer"
-            >
-              {submitting ? 'Saving...' : 'Save Vehicle'}
-            </button>
+            </Button>
+            <Button type="submit" isLoading={submitting}>
+              Save Vehicle
+            </Button>
           </div>
         </form>
       </Modal>
@@ -488,7 +468,8 @@ export const ClientVehicles: React.FC = () => {
         onConfirm={confirmDelete}
         title="Remove Vehicle"
         message={`Are you sure you want to remove ${deleteTarget?.brand} ${deleteTarget?.model} (${deleteTarget?.vehicle_number}) from your registered garage?`}
-        confirmText={deleting ? 'Removing...' : 'Yes, Delete Vehicle'}
+        confirmText="Yes, Delete Vehicle"
+        isLoading={deleting}
         isDanger
       />
     </div>

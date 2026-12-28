@@ -81,9 +81,9 @@ export const DEFAULT_CARD_STYLE: CardStyleConfig = {
 
 export const THEME_PRESETS: Record<string, ThemeConfig> = {
   Brown: {
-    presetName: 'Luxury Bronze',
-    light: { primary: '#8C471E', bg: '#FFF8F0', card: '#FFFFFF', border: '#E6CBB2', textPrimary: '#3D1E0B', textSecondary: '#542E16', accent: '#A65D2E', btn: '#8C471E', headerBg: '#FFFFFF', sidebarBg: '#FFF8F0' },
-    dark:  { primary: '#E69D62', bg: '#120702', card: '#210E04', border: '#52270D', textPrimary: '#FFF5EB', textSecondary: '#E8C8AE', accent: '#E69D62', btn: '#A65D2E', headerBg: '#210E04', sidebarBg: '#120702' },
+    presetName: 'Slate Neutral',
+    light: { primary: '#1E293B', bg: '#F8FAFC', card: '#FFFFFF', border: '#E2E8F0', textPrimary: '#0F172A', textSecondary: '#334155', accent: '#475569', btn: '#1E293B', headerBg: '#FFFFFF', sidebarBg: '#F8FAFC' },
+    dark:  { primary: '#94A3B8', bg: '#0B0F19', card: '#151D2C', border: '#1E293B', textPrimary: '#F8FAFC', textSecondary: '#CBD5E1', accent: '#94A3B8', btn: '#475569', headerBg: '#151D2C', sidebarBg: '#0B0F19' },
     typography: { ...DEFAULT_TYPOGRAPHY, headingFont: 'Sora' },
     cardStyle: { ...DEFAULT_CARD_STYLE },
   },
@@ -188,7 +188,7 @@ function mix(hex1: string, hex2: string, weight: number): string {
 function lighten(hex: string, amount: number) { return mix(hex, '#FFFFFF', amount) }
 function darken(hex: string, amount: number)  { return mix(hex, '#000000', amount) }
 
-export function generateShades(primaryHex: string, bgLightHex = '#FFF8F0', bgDarkHex = '#120702') {
+export function generateShades(primaryHex: string, bgLightHex = '#F8FAFC', bgDarkHex = '#0B0F19') {
   return {
     '50':  mix(primaryHex, bgLightHex, 0.9),
     '100': mix(primaryHex, bgLightHex, 0.8),
@@ -210,6 +210,17 @@ export function generateShades(primaryHex: string, bgLightHex = '#FFF8F0', bgDar
 
 // ─── Main Theme Applicator ────────────────────────────────────────────────────
 
+const BROWN_PRIMARYS = new Set(['#8C471E','#A65D2E','#733615','#5C270C','#3D1E0B','#542E16']);
+function neutralizeBrown(cfg: ThemeConfig): ThemeConfig {
+  const p = String(cfg?.light?.primary || '').toUpperCase();
+  const name = String((cfg as any)?.presetName || '').toLowerCase();
+  const bg = String(cfg?.light?.bg || '').toUpperCase();
+  if (p && BROWN_PRIMARYS.has(p)) return THEME_PRESETS.Brown;
+  if (bg === '#FFF8F0') return THEME_PRESETS.Brown;
+  if (name.includes('bronze') || name === 'brown') return THEME_PRESETS.Brown;
+  return cfg;
+}
+
 export const applyTheme = (themeInput: string | ThemeConfig | any, persist = true) => {
   if (!themeInput) themeInput = 'Brown'
 
@@ -225,6 +236,8 @@ export const applyTheme = (themeInput: string | ThemeConfig | any, persist = tru
   } else {
     config = THEME_PRESETS.Brown
   }
+
+  config = neutralizeBrown(config)
 
   const root = document.documentElement
 
@@ -415,7 +428,9 @@ html.dark aside, html.dark [class*="sidebar"] {
 }
 
 /* ── HEADER / TOPBAR ─────────────────────────────────────────────── */
-header, [class*="header"] {
+/* The public site header opts out with [data-site-header] so it can be
+   transparent over the hero and translucent once scrolled. */
+header:not([data-site-header]), [class*="header"]:not([data-site-header]) {
   background-color: ${L.headerBg || card} !important;
   border-color: ${brd} !important;
 }
@@ -433,13 +448,13 @@ html.dark [class*="bg-white"]:not([class*="bg-white/"]), html.dark [class*="bg-\
 }
 
 /* ── PAGE BACKGROUNDS ────────────────────────────────────────────── */
-[class*="bg-\\[#FFF8F0\\]"], [class*="bg-\\[#FAF6F0\\]"],
+[class*="bg-\\[#F8FAFC\\]"], [class*="bg-\\[#F8FAFC\\]"],
 [class*="bg-\\[#FFF1F2\\]"], [class*="bg-\\[#F0F6FF\\]"],
 [class*="bg-\\[#F0FDF4\\]"], [class*="bg-\\[#FAF5FF\\]"],
 [class*="bg-\\[#FFF7ED\\]"], [class*="bg-\\[#F8FAFC\\]"] {
   background-color: ${bg} !important;
 }
-html.dark [class*="bg-\\[#120702\\]"], html.dark [class*="bg-\\[#0A0F1D\\]"],
+html.dark [class*="bg-\\[#0B0F19\\]"], html.dark [class*="bg-\\[#0A0F1D\\]"],
 html.dark [class*="bg-\\[#02180F\\]"], html.dark [class*="bg-\\[#170308\\]"],
 html.dark [class*="bg-\\[#100521\\]"], html.dark [class*="bg-\\[#180802\\]"],
 html.dark [class*="bg-\\[#0B0F19\\]"] {
@@ -447,7 +462,7 @@ html.dark [class*="bg-\\[#0B0F19\\]"] {
 }
 
 /* ── CARD BACKGROUNDS ────────────────────────────────────────────── */
-html.dark [class*="bg-\\[#210E04\\]"], html.dark [class*="bg-\\[#131B2E\\]"],
+html.dark [class*="bg-\\[#151D2C\\]"], html.dark [class*="bg-\\[#131B2E\\]"],
 html.dark [class*="bg-\\[#082619\\]"], html.dark [class*="bg-\\[#290610\\]"],
 html.dark [class*="bg-\\[#1F0B3D\\]"], html.dark [class*="bg-\\[#2E1105\\]"],
 html.dark [class*="bg-\\[#151D2C\\]"] {
@@ -455,13 +470,13 @@ html.dark [class*="bg-\\[#151D2C\\]"] {
 }
 
 /* ── PRIMARY COLOR ELEMENTS ──────────────────────────────────────── */
-[class*="bg-\\[#8C471E\\]"], [class*="bg-\\[#A65D2E\\]"],
+[class*="bg-\\[#1E293B\\]"], [class*="bg-\\[#475569\\]"],
 [class*="bg-\\[#BE123C\\]"], [class*="bg-\\[#1D4ED8\\]"],
 [class*="bg-\\[#047857\\]"], [class*="bg-\\[#7C3AED\\]"],
 [class*="bg-\\[#EA580C\\]"], [class*="bg-\\[#1E293B\\]"] {
   background-color: ${p} !important;
 }
-html.dark [class*="bg-\\[#A65D2E\\]"],
+html.dark [class*="bg-\\[#475569\\]"],
 html.dark [class*="bg-\\[#E11D48\\]"], html.dark [class*="bg-\\[#2563EB\\]"],
 html.dark [class*="bg-\\[#059669\\]"], html.dark [class*="bg-\\[#8B5CF6\\]"],
 html.dark [class*="bg-\\[#FB923C\\]"], html.dark [class*="bg-\\[#334155\\]"] {
@@ -469,7 +484,7 @@ html.dark [class*="bg-\\[#FB923C\\]"], html.dark [class*="bg-\\[#334155\\]"] {
 }
 
 /* ── HOVER STATES (primary) ─────────────────────────────────────── */
-[class*="hover\\:bg-\\[#733615\\]"]:hover,
+[class*="hover\\:bg-\\[#0F172A\\]"]:hover,
 [class*="hover\\:bg-\\[#881337\\]"]:hover,
 [class*="hover\\:bg-\\[#1e40af\\]"]:hover,
 [class*="hover\\:bg-\\[#065f46\\]"]:hover {
@@ -477,14 +492,14 @@ html.dark [class*="bg-\\[#FB923C\\]"], html.dark [class*="bg-\\[#334155\\]"] {
 }
 
 /* ── TEXT COLORS (PRIMARY) ───────────────────────────────────────── */
-[class*="text-[#8C471E]"], [class*="text-[#A65D2E]"],
+[class*="text-[#1E293B]"], [class*="text-[#475569]"],
 [class*="text-[#BE123C]"], [class*="text-[#1D4ED8]"],
 [class*="text-[#047857]"], [class*="text-[#7C3AED]"],
-[class*="text-[#EA580C]"], [class*="text-[#8c471e]"],
+[class*="text-[#EA580C]"], [class*="text-[#1E293B]"],
 [class*="text-[#1d4ed8]"], [class*="text-[#047857]"] {
   color: ${p} !important;
 }
-html.dark [class*="text-[#E69D62]"], html.dark [class*="text-[#FB7185]"],
+html.dark [class*="text-[#94A3B8]"], html.dark [class*="text-[#FB7185]"],
 html.dark [class*="text-[#60A5FA]"], html.dark [class*="text-[#34D399]"],
 html.dark [class*="text-[#A78BFA]"], html.dark [class*="text-[#FB923C]"],
 html.dark [class*="text-[#94A3B8]"], html.dark [class*="text-[#e69d62]"],
@@ -493,13 +508,13 @@ html.dark [class*="text-[#60a5fa]"] {
 }
 
 /* ── DARK TEXT PRIMARY (Headings) ────────────────────────────────── */
-[class*="text-[#3D1E0B]"], [class*="text-[#4C0519]"],
+[class*="text-[#0F172A]"], [class*="text-[#4C0519]"],
 [class*="text-[#0F172A]"], [class*="text-[#064E3B]"],
 [class*="text-[#3B0764]"], [class*="text-[#431407]"],
 [class*="text-[#3d1e0b]"], [class*="text-[#0f172a]"] {
   color: ${txt} !important;
 }
-html.dark [class*="text-[#FFF5EB]"], html.dark [class*="text-[#FFF1F2]"],
+html.dark [class*="text-[#F8FAFC]"], html.dark [class*="text-[#FFF1F2]"],
 html.dark [class*="text-[#F8FAFC]"], html.dark [class*="text-[#ECFDF5]"],
 html.dark [class*="text-[#FAF5FF]"], html.dark [class*="text-[#FFF7ED]"],
 html.dark [class*="text-[#fff5eb]"], html.dark [class*="text-[#f8fafc]"] {
@@ -507,13 +522,13 @@ html.dark [class*="text-[#fff5eb]"], html.dark [class*="text-[#f8fafc]"] {
 }
 
 /* ── SECONDARY TEXT (Descriptions) ───────────────────────────────── */
-[class*="text-[#542E16]"], [class*="text-[#7A3B14]"],
+[class*="text-[#334155]"], [class*="text-[#7A3B14]"],
 [class*="text-[#881337]"], [class*="text-[#1E3A8A]"],
 [class*="text-[#065F46]"], [class*="text-[#581C87]"],
 [class*="text-[#7C2D12]"], [class*="text-[#542e16]"] {
   color: ${txt2} !important;
 }
-html.dark [class*="text-[#E8C8AE]"], html.dark [class*="text-[#FDA4AF]"],
+html.dark [class*="text-[#CBD5E1]"], html.dark [class*="text-[#FDA4AF]"],
 html.dark [class*="text-[#94A3B8]"], html.dark [class*="text-[#A7F3D0]"],
 html.dark [class*="text-[#D8B4FE]"], html.dark [class*="text-[#FDBA74]"],
 html.dark [class*="text-[#CBD5E1]"], html.dark [class*="text-[#e8c8ae]"] {
@@ -521,13 +536,13 @@ html.dark [class*="text-[#CBD5E1]"], html.dark [class*="text-[#e8c8ae]"] {
 }
 
 /* ── BORDER COLORS ───────────────────────────────────────────────── */
-[class*="border-[#E6CBB2]"], [class*="border-[#FECDD3]"],
+[class*="border-[#E2E8F0]"], [class*="border-[#FECDD3]"],
 [class*="border-[#BFDBFE]"], [class*="border-[#A7F3D0]"],
 [class*="border-[#E9D5FF]"], [class*="border-[#FED7AA]"],
 [class*="border-[#E2E8F0]"], [class*="border-[#e6cbb2]"] {
   border-color: ${brd} !important;
 }
-html.dark [class*="border-[#52270D]"], html.dark [class*="border-[#4C0519]"],
+html.dark [class*="border-[#1E293B]"], html.dark [class*="border-[#4C0519]"],
 html.dark [class*="border-[#1E293B]"], html.dark [class*="border-[#0F3F2A]"],
 html.dark [class*="border-[#3B0764]"], html.dark [class*="border-[#431407]"],
 html.dark [class*="border-[#52270d]"] {
@@ -544,7 +559,7 @@ input:focus, textarea:focus, select:focus {
 }
 
 /* ── RING / FOCUS COLORS ─────────────────────────────────────────── */
-[class*="focus\\:ring-\\[#8C471E\\]"]:focus,
+[class*="focus\\:ring-\\[#1E293B\\]"]:focus,
 [class*="focus\\:ring-\\[#BE123C\\]"]:focus,
 [class*="focus\\:ring-\\[#1D4ED8\\]"]:focus,
 [class*="focus\\:ring-\\[#047857\\]"]:focus,
@@ -555,34 +570,34 @@ input:focus, textarea:focus, select:focus {
 }
 
 /* ── BADGE / PILL BACKGROUNDS ────────────────────────────────────── */
-[class*="bg-\\[#8C471E\\]\\/10"], [class*="bg-\\[#BE123C\\]\\/10"],
+[class*="bg-\\[#1E293B\\]\\/10"], [class*="bg-\\[#BE123C\\]\\/10"],
 [class*="bg-\\[#1D4ED8\\]\\/10"] {
   background-color: ${pLight10} !important;
 }
 
 /* ── GRADIENT / HERO SECTION (Login Banner) ──────────────────────── */
-[class*="from-\\[#8C471E\\]"], [class*="from-\\[#BE123C\\]"],
+[class*="from-\\[#1E293B\\]"], [class*="from-\\[#BE123C\\]"],
 [class*="from-\\[#1D4ED8\\]"], [class*="from-\\[#047857\\]"],
 [class*="from-\\[#7C3AED\\]"], [class*="from-\\[#EA580C\\]"] {
   --tw-gradient-from: ${p} !important;
 }
-[class*="via-\\[#5C270C\\]"], [class*="via-\\[#9F1239\\]"],
+[class*="via-\\[#334155\\]"], [class*="via-\\[#9F1239\\]"],
 [class*="via-\\[#1e40af\\]"], [class*="via-\\[#065f46\\]"] {
   --tw-gradient-via: ${darken(p, 0.3)} !important;
 }
-[class*="to-\\[#210E04\\]"], [class*="to-\\[#290610\\]"],
+[class*="to-\\[#151D2C\\]"], [class*="to-\\[#290610\\]"],
 [class*="to-\\[#0A0F1D\\]"], [class*="to-\\[#02180F\\]"] {
   --tw-gradient-to: ${dbg} !important;
 }
 
 /* ── ACTIVE NAVLINK OVERRIDE ─────────────────────────────────────── */
-nav a[class*="bg-\\[#8C471E\\]"], nav a[class*="bg-\\[#A65D2E\\]"],
+nav a[class*="bg-\\[#1E293B\\]"], nav a[class*="bg-\\[#475569\\]"],
 nav a[class*="bg-\\[#BE123C\\]"], nav a[class*="bg-\\[#1D4ED8\\]"],
 nav a[class*="bg-\\[#047857\\]"], nav a[class*="bg-\\[#7C3AED\\]"] {
   background-color: ${p} !important;
   color: #ffffff !important;
 }
-html.dark nav a[class*="bg-\\[#A65D2E\\]"] {
+html.dark nav a[class*="bg-\\[#475569\\]"] {
   background-color: ${dp} !important;
 }
 
@@ -612,10 +627,10 @@ footer [class*="text-amber-"] {
 footer a:hover, footer button:hover {
   color: ${dp} !important;
 }
-footer [class*="border-[#52270D]"] {
+footer [class*="border-[#1E293B]"] {
   border-color: ${dbrd} !important;
 }
-footer [class*="bg-[#2A1307]"] {
+footer [class*="bg-[#1E293B]"] {
   background-color: ${mix(dbg, dp, 0.12)} !important;
   border-color: ${dbrd} !important;
 }
@@ -638,44 +653,44 @@ footer [class*="hover:text-rose-400"]:hover, footer [class*="hover:text-rose-500
 }
 
 /* ── EXTRA HARDCODE CATCHERS (slate/amber/odd browns — unescaped hex match) ─ */
-[class*="#8B5E3C"], [class*="#553118"], [class*="#724628"],
-[class*="#341B0A"], [class*="#1C0B03"], [class*="#221105"],
-[class*="#2A1307"], [class*="#1A0B04"], [class*="#6D3412"],
-[class*="#6D472B"], [class*="#140903"], [class*="#380D04"],
-[class*="#7A3B14"], [class*="#B58A63"], [class*="#D6AF91"] {
+[class*="#475569"], [class*="#334155"], [class*="#475569"],
+[class*="#1E293B"], [class*="#111827"], [class*="#1A2233"],
+[class*="#1E293B"], [class*="#0F172A"], [class*="#334155"],
+[class*="#475569"], [class*="#0B1220"], [class*="#1E293B"],
+[class*="#7A3B14"], [class*="#64748B"], [class*="#CBD5E1"] {
   border-color: ${mix(p, bg, 0.35)} !important;
 }
-[class*="bg-#8B5E3C"], [class*="bg-#553118"], [class*="bg-#724628"],
-[class*="bg-#341B0A"], [class*="bg-#1C0B03"], [class*="bg-#221105"],
-[class*="bg-#2A1307"], [class*="bg-#1A0B04"], [class*="bg-#6D3412"],
-[class*="bg-#6D472B"], [class*="bg-#140903"], [class*="bg-#380D04"] {
+[class*="bg-#475569"], [class*="bg-#334155"], [class*="bg-#475569"],
+[class*="bg-#1E293B"], [class*="bg-#111827"], [class*="bg-#1A2233"],
+[class*="bg-#1E293B"], [class*="bg-#0F172A"], [class*="bg-#334155"],
+[class*="bg-#475569"], [class*="bg-#0B1220"], [class*="bg-#1E293B"] {
   background-color: ${p} !important;
   border-color: ${p} !important;
 }
-html.dark [class*="bg-#2A1307"], html.dark [class*="bg-#1A0B04"],
-html.dark [class*="bg-#341B0A"], html.dark [class*="bg-#221105"],
-html.dark [class*="bg-#140903"], html.dark [class*="bg-#380D04"],
-html.dark [class*="bg-#1C0B03"] {
+html.dark [class*="bg-#1E293B"], html.dark [class*="bg-#0F172A"],
+html.dark [class*="bg-#1E293B"], html.dark [class*="bg-#1A2233"],
+html.dark [class*="bg-#0B1220"], html.dark [class*="bg-#1E293B"],
+html.dark [class*="bg-#111827"] {
   background-color: ${mix(dbg, dp, 0.12)} !important;
   border-color: ${dbrd} !important;
 }
-[class*="from-#553118"], [class*="from-#221105"],
-[class*="from-#1C0B03"], [class*="from-#140903"] {
+[class*="from-#334155"], [class*="from-#1A2233"],
+[class*="from-#111827"], [class*="from-#0B1220"] {
   --tw-gradient-from: ${p} !important;
 }
-[class*="via-#724628"], [class*="via-#341B0A"],
-[class*="via-#5C270C"], [class*="via-#9F1239"] {
+[class*="via-#475569"], [class*="via-#1E293B"],
+[class*="via-#334155"], [class*="via-#9F1239"] {
   --tw-gradient-via: ${darken(p, 0.3)} !important;
 }
-[class*="to-#341B0A"], [class*="to-#140903"],
-[class*="to-#1C0B03"], [class*="to-#380D04"] {
+[class*="to-#1E293B"], [class*="to-#0B1220"],
+[class*="to-#111827"], [class*="to-#1E293B"] {
   --tw-gradient-to: ${dbg} !important;
 }
-[class*="text-#B58A63"], [class*="text-#724628"], [class*="text-#7A3B14"],
-[class*="text-#553118"], [class*="text-#8B5E3C"], [class*="text-#A65D2E"] {
+[class*="text-#64748B"], [class*="text-#475569"], [class*="text-#7A3B14"],
+[class*="text-#334155"], [class*="text-#475569"], [class*="text-#475569"] {
   color: ${p} !important;
 }
-html.dark [class*="text-#B58A63"], html.dark [class*="text-#724628"] {
+html.dark [class*="text-#64748B"], html.dark [class*="text-#475569"] {
   color: ${dp} !important;
 }
 /* Tailwind amber/slate brand utilities → theme */
@@ -730,11 +745,11 @@ html.dark [class*="bg-slate-800"] {
   background-color: ${mix(dbg, dp, 0.12)} !important;
 }
 /* primary tint hovers */
-[class*="hover:bg-#FFF8F0"]:hover, [class*="hover:bg-#FAF6F0"]:hover,
+[class*="hover:bg-#F8FAFC"]:hover, [class*="hover:bg-#F8FAFC"]:hover,
 [class*="hover:bg-amber-50"]:hover, [class*="hover:bg-amber-100"]:hover {
   background-color: ${pLight20} !important;
 }
-[class*="hover:text-#8C471E"]:hover, [class*="hover:text-amber-"] {
+[class*="hover:text-#1E293B"]:hover, [class*="hover:text-amber-"] {
   color: ${p} !important;
 }
 
@@ -880,7 +895,7 @@ label, .tracking-widest, .uppercase {
 
   // ── AUTO HEX → THEME MAP: every hardcoded component hex → live DB theme ──
   // Legacy override rules used broken selector forms (`bg-724628`,
-  // `bg-#724628`) that never matched real DOM classes like `bg-[#724628]`,
+  // `bg-#475569`) that never matched real DOM classes like `bg-[#475569]`,
   // leaving brown leftovers across About / Contact / Book / Services /
   // Footer / modals. This generated block re-maps every known hardcoded hex
   // (both letter cases, dark:/hover: aware) so NOTHING stays brown in any

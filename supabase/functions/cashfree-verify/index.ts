@@ -1,11 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://localhost:5174', 'https://rwash.com', 'https://www.rwash.com', 'https://rwash.in', 'https://www.rwash.in']
-const allowed = (o: string | null) => {
-  if (!o) return true
-  const extra = (Deno.env.get('ALLOWED_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean)
-  return [...DEFAULT_ORIGINS, ...extra].includes(o)
-}
+import { isAllowedOrigin as allowed } from '../_shared/origins.ts'
 const headers = (o: string | null) => {
   const h: Record<string, string> = { Vary: 'Origin', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' }
   if (o && allowed(o)) h['Access-Control-Allow-Origin'] = o

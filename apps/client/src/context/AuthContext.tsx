@@ -22,6 +22,43 @@ export interface CompleteProfileData {
   }
 }
 
+// ── Local session helpers ───────────────────────────────────────────────────
+// Supabase persists the session under `sb-<project-ref>-auth-token`. Reading
+// it directly lets us skip the network round-trip (and the failed refresh it
+// can trigger) when nobody is signed in.
+
+const SESSION_KEY_PREFIX = 'sb-'
+const SESSION_KEY_SUFFIX = 'auth-token'
+
+function getSessionStorageKey(): string | null {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith(SESSION_KEY_PREFIX) && key.includes(SESSION_KEY_SUFFIX)) {
+        return key
+      }
+    }
+  } catch {
+    // Private mode / storage disabled — treat as "no session".
+  }
+  return null
+}
+
+function hasStoredSession(): boolean {
+  return getSessionStorageKey() !== null
+}
+
+/** Drops the persisted session locally — no network call, no console noise. */
+function clearStoredSession(): void {
+  const key = getSessionStorageKey()
+  if (!key) return
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // Ignore — nothing else to do.
+  }
+}
+
 interface AuthContextValue {
   user: User | null
   customer: Customer | null
@@ -41,10 +78,10 @@ interface AuthContextValue {
   saveCompleteProfile: (data: CompleteProfileData) => Promise<{ error: string | null }>
   resetPasswordForEmail: (email: string) => Promise<{ error: string | null }>
   updateUserPassword: (password: string) => Promise<{ error: string | null }>
+  profileError: string | null
   // Aliases for backwards compatibility
   sendMobileOtp: (phone: string) => Promise<{ error: string | null }>
   verifyMobileOtp: (phone: string, token: string) => Promise<{ error: string | null; isNewUser?: boolean; existingName?: string; existingEmail?: string; avatarUrl?: string }>
-  saveUserProfile: (profile: { fullName: string; email?: string; avatarUrl?: string }) => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -55,6 +92,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
+  const [profileError, setProfileError] = useState<string | null>(null)
+  // Monotonic sequence so only the latest fetch may write state (prevents
+  // out-of-order responses and duplicate concurrent provisioning).
+  const fetchSeqRef = React.useRef(0)
 
   const checkProfileCompleteness = (p: Profile | null, c: Customer | null): boolean => {
     const name = (p?.full_name || c?.name || '').trim()
@@ -71,28 +112,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isProfileComplete = checkProfileCompleteness(profile, customer)
 
   const fetchCustomerProfile = useCallback(async (userId: string, currentUser?: User) => {
+    const seq = ++fetchSeqRef.current
+    const isCurrent = () => fetchSeqRef.current === seq
+
+    // The app and the website write the same person into two tables, and they
+    // do not always fill the same columns (e.g. avatar/address may live only
+    // in `profiles`). Merge fill-only fallbacks both ways so every surface —
+    // dashboard, sidebar, header, profile form — sees the complete record.
+    const applyMerged = (prof: any, cust: any) => {
+      if (prof) {
+        setProfile({
+          ...prof,
+          full_name: prof.full_name?.trim() ? prof.full_name : cust?.name,
+          email: prof.email || cust?.email || null,
+          phone_number: prof.phone_number || cust?.phone || null,
+          avatar_url: prof.avatar_url || cust?.avatar_url || null,
+          address: prof.address || cust?.address || null,
+          city: prof.city || cust?.city || null,
+        } as Profile)
+      }
+      if (cust) {
+        setCustomer({
+          ...cust,
+          name:
+            cust.name?.trim() && cust.name !== 'Customer'
+              ? cust.name
+              : prof?.full_name || cust.name,
+          email: cust.email || prof?.email || null,
+          phone: cust.phone || prof?.phone_number || null,
+          avatar_url: cust.avatar_url || prof?.avatar_url || null,
+          address: cust.address || prof?.address || null,
+          city: cust.city || prof?.city || null,
+        } as unknown as Customer)
+      }
+    }
+
     try {
-      // 1. Fetch from profiles table
-      const { data: profData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle()
+      // 1+2. Profiles and customers in parallel — the dashboard waits on this.
+      const [profRes, custRes] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+        supabase
+          .from('customers')
+          .select('*')
+          .or(`user_id.eq.${userId},profile_id.eq.${userId}`)
+          .maybeSingle(),
+      ])
+      const profData = profRes.data
+      const custData = custRes.data
 
-      if (profData) {
-        setProfile(profData as Profile)
-      }
-
-      // 2. Fetch from customers table
-      const { data: custData } = await supabase
-        .from('customers')
-        .select('*')
-        .or(`user_id.eq.${userId},profile_id.eq.${userId}`)
-        .maybeSingle()
-
-      if (custData) {
-        setCustomer(custData as unknown as Customer)
-      }
+      if (!isCurrent()) return
+      applyMerged(profData, custData)
 
       // 3. Defensive auto-provisioning if missing in Supabase
       if (!custData || !profData) {
@@ -106,30 +175,58 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             supabase.from('customers').select('*').or(`user_id.eq.${userId},profile_id.eq.${userId}`).maybeSingle(),
           ])
 
-          if (reProf.data) setProfile(reProf.data as Profile)
-          if (reCust.data) setCustomer(reCust.data as unknown as Customer)
+          if (!isCurrent()) return
+          applyMerged(reProf.data, reCust.data)
         }
       }
+
+      if (isCurrent()) setProfileError(null)
     } catch (e) {
       console.warn('Customer profile load error:', e)
+      if (isCurrent()) setProfileError('Could not load your profile. Please check your connection and retry.')
     } finally {
-      setLoading(false)
+      if (isCurrent()) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
     let mounted = true
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return
-      const u = data.session?.user ?? null
-      setUser(u)
-      if (u) {
-        fetchCustomerProfile(u.id, u)
-      } else {
-        setLoading(false)
-      }
-    })
+    // ── Session bootstrap ────────────────────────────────────────────────
+    // `getSession()` always hits the auth server when a stored session has
+    // expired, which produces a failed refresh (HTTP 400) in the browser
+    // console for every visitor. Only ask for a session when one is actually
+    // stored, and treat a rejected refresh as "signed out" instead of an
+    // error the user can see.
+    if (hasStoredSession()) {
+      supabase.auth
+        .getSession()
+        .then(({ data, error }) => {
+          if (!mounted) return
+          if (error) {
+            clearStoredSession()
+            setUser(null)
+            setLoading(false)
+            return
+          }
+          const u = data.session?.user ?? null
+          setUser(u)
+          if (u) {
+            fetchCustomerProfile(u.id, u)
+          } else {
+            setLoading(false)
+          }
+        })
+        .catch(() => {
+          if (!mounted) return
+          clearStoredSession()
+          setUser(null)
+          setLoading(false)
+        })
+    } else {
+      setUser(null)
+      setLoading(false)
+    }
 
     const {
       data: { subscription },
@@ -139,10 +236,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(u)
 
       if (u) {
-        // When signed in (especially OAuth redirect), sync profile immediately
-        if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
-          await authService.syncUserProfile(u)
-        }
+        // Profile provisioning/refetch is handled inside fetchCustomerProfile
+        // (idempotent, fill-only) — no separate sync write here to avoid
+        // duplicate concurrent writes on session restore.
         await fetchCustomerProfile(u.id, u)
       } else {
         setProfile(null)
@@ -205,19 +301,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (u) await fetchCustomerProfile(u.id, u)
     }
     return res
-  }
-
-  async function saveUserProfile(p: { fullName: string; email?: string; avatarUrl?: string }) {
-    const { data: { user: currentUser } } = await supabase.auth.getUser()
-    if (!currentUser) throw new Error('Not authenticated')
-
-    await authService.syncUserProfile(currentUser, {
-      fullName: p.fullName,
-      phone: currentUser.phone,
-      avatarUrl: p.avatarUrl,
-    })
-
-    await fetchCustomerProfile(currentUser.id, currentUser)
   }
 
   async function saveCompleteProfile(data: CompleteProfileData): Promise<{ error: string | null }> {
@@ -305,10 +388,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function signOut() {
+    fetchSeqRef.current++ // invalidate any in-flight profile fetch
     await authService.signOut()
     setUser(null)
     setCustomer(null)
     setProfile(null)
+    setProfileError(null)
   }
 
   async function refreshProfile() {
@@ -344,10 +429,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         saveCompleteProfile,
         resetPasswordForEmail,
         updateUserPassword,
+        profileError,
         // Aliases
         sendMobileOtp: sendOtp,
         verifyMobileOtp: verifyOtp,
-        saveUserProfile,
         logout: signOut,
       }}
     >

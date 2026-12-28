@@ -30,16 +30,12 @@ CREATE TABLE IF NOT EXISTS public.reviews (
 ALTER TABLE public.vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 
--- Set up permissive policies (as we did for other tables, to simplify development access)
+-- [audit 2026-12-06] open "Allow public insert/update/delete" policies removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 CREATE POLICY "Allow public read of vehicles" ON public.vehicles FOR SELECT USING (true);
-CREATE POLICY "Allow public insert of vehicles" ON public.vehicles FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public update of vehicles" ON public.vehicles FOR UPDATE USING (true);
-CREATE POLICY "Allow public delete of vehicles" ON public.vehicles FOR DELETE USING (true);
+-- [audit 2026-12-06] open "Allow public insert/update/delete" policies removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 CREATE POLICY "Allow public read of reviews" ON public.reviews FOR SELECT USING (true);
-CREATE POLICY "Allow public insert of reviews" ON public.reviews FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public update of reviews" ON public.reviews FOR UPDATE USING (true);
-CREATE POLICY "Allow public delete of reviews" ON public.reviews FOR DELETE USING (true);
+-- [audit 2026-12-06] open "Allow public insert/update/delete" policies removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- 4. Update bookings status check constraint
 ALTER TABLE public.bookings DROP CONSTRAINT IF EXISTS bookings_status_check;
@@ -61,11 +57,9 @@ CREATE TABLE IF NOT EXISTS public.subscriptions (
 -- Enable RLS
 ALTER TABLE public.subscriptions ENABLE ROW LEVEL SECURITY;
 
--- Permissive policies for development
+-- Public read kept for the plan catalogue; writes are team/admin-only
 CREATE POLICY "Allow public read of subscriptions" ON public.subscriptions FOR SELECT USING (true);
-CREATE POLICY "Allow public insert of subscriptions" ON public.subscriptions FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public update of subscriptions" ON public.subscriptions FOR UPDATE USING (true);
-CREATE POLICY "Allow public delete of subscriptions" ON public.subscriptions FOR DELETE USING (true);
+-- [audit 2026-12-06] open "Allow public insert/update/delete" policies removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- 6. Support 'Suspended' status for subscriptions & customers
 ALTER TABLE public.subscriptions DROP CONSTRAINT IF EXISTS subscriptions_status_check;
@@ -85,12 +79,10 @@ CREATE TABLE IF NOT EXISTS public.coupons (
     created_at TIMESTAMPTZ DEFAULT now() NOT NULL
 );
 
--- Enable RLS & Permissive Policies
+-- Enable RLS
 ALTER TABLE public.coupons ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Allow public read of coupons" ON public.coupons FOR SELECT USING (true);
-CREATE POLICY "Allow public insert of coupons" ON public.coupons FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public update of coupons" ON public.coupons FOR UPDATE USING (true);
-CREATE POLICY "Allow public delete of coupons" ON public.coupons FOR DELETE USING (true);
+-- [audit 2026-12-06] open "Allow public insert/update/delete" policies removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- 8. Add Auto-Discount Settings to Settings table
 ALTER TABLE public.settings ADD COLUMN IF NOT EXISTS auto_new_user_discount_enabled BOOLEAN DEFAULT true;
@@ -111,12 +103,10 @@ CREATE TABLE IF NOT EXISTS public.blogs (
     created_at TIMESTAMPTZ DEFAULT now() NOT NULL
 );
 
--- Enable RLS & Permissive Policies
+-- Enable RLS
 ALTER TABLE public.blogs ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Allow public read of blogs" ON public.blogs FOR SELECT USING (true);
-CREATE POLICY "Allow public insert of blogs" ON public.blogs FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public update of blogs" ON public.blogs FOR UPDATE USING (true);
-CREATE POLICY "Allow public delete of blogs" ON public.blogs FOR DELETE USING (true);
+-- [audit 2026-12-06] open "Allow public insert/update/delete" policies removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Insert seed data for blogs
 INSERT INTO public.blogs (title, category, image_url, description, stage_number) VALUES
@@ -134,11 +124,10 @@ ALTER TABLE public.services ADD COLUMN IF NOT EXISTS category TEXT;
 -- 13. Enable Support Settings on Settings Table
 ALTER TABLE public.settings ADD COLUMN IF NOT EXISTS whatsapp_support_number TEXT;
 
--- 14. Enable public uploads to rwash-images storage bucket for vehicles and user photos
+-- 14. (removed) public uploads to rwash-images storage bucket
 DROP POLICY IF EXISTS "Allow public uploads to assets" ON storage.objects;
 DROP POLICY IF EXISTS "Allow public updates to assets" ON storage.objects;
-CREATE POLICY "Allow public uploads to assets" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'rwash-images');
-CREATE POLICY "Allow public updates to assets" ON storage.objects FOR UPDATE USING (bucket_id = 'rwash-images');
+-- [audit 2026-12-06] open anon storage INSERT/UPDATE policies removed; final least-privilege storage policies live in zzzz_security_hardening_final.sql (section 7).
 
 -- 15. Add location / address and coordinate tracking to bookings
 ALTER TABLE public.bookings ADD COLUMN IF NOT EXISTS address TEXT;
@@ -156,9 +145,7 @@ DROP POLICY IF EXISTS "Allow public update of services" ON public.services;
 DROP POLICY IF EXISTS "Allow public delete of services" ON public.services;
 
 CREATE POLICY "Allow public read of services" ON public.services FOR SELECT USING (true);
-CREATE POLICY "Allow public insert of services" ON public.services FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public update of services" ON public.services FOR UPDATE USING (true);
-CREATE POLICY "Allow public delete of services" ON public.services FOR DELETE USING (true);
+-- [audit 2026-12-06] open "Allow public insert/update/delete" policies removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- 18. Enable permissive RLS policies on public.customers and public.profiles so signups & edits save cleanly
 ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
@@ -166,22 +153,14 @@ DROP POLICY IF EXISTS "Allow public read of customers" ON public.customers;
 DROP POLICY IF EXISTS "Allow public insert of customers" ON public.customers;
 DROP POLICY IF EXISTS "Allow public update of customers" ON public.customers;
 DROP POLICY IF EXISTS "Allow public delete of customers" ON public.customers;
-
-CREATE POLICY "Allow public read of customers" ON public.customers FOR SELECT USING (true);
-CREATE POLICY "Allow public insert of customers" ON public.customers FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public update of customers" ON public.customers FOR UPDATE USING (true);
-CREATE POLICY "Allow public delete of customers" ON public.customers FOR DELETE USING (true);
+-- [audit 2026-12-06] open "Allow public read/insert/update/delete" policies removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow public read of profiles" ON public.profiles;
 DROP POLICY IF EXISTS "Allow public insert of profiles" ON public.profiles;
 DROP POLICY IF EXISTS "Allow public update of profiles" ON public.profiles;
 DROP POLICY IF EXISTS "Allow public delete of profiles" ON public.profiles;
-
-CREATE POLICY "Allow public read of profiles" ON public.profiles FOR SELECT USING (true);
-CREATE POLICY "Allow public insert of profiles" ON public.profiles FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public update of profiles" ON public.profiles FOR UPDATE USING (true);
-CREATE POLICY "Allow public delete of profiles" ON public.profiles FOR DELETE USING (true);
+-- [audit 2026-12-06] open "Allow public read/insert/update/delete" policies removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 
 

@@ -1,9 +1,19 @@
+// Terms & conditions.
+//
+// The surface is the shared Card; the banner is the shared theme button
+// colour. Every size comes from `lib/size.ts`.
+
 import React, { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { FileText, CheckCircle2, AlertTriangle, Calendar, ShieldAlert, CreditCard, ChevronRight } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Calendar, CheckCircle2, CreditCard, FileText, ShieldAlert } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Reveal } from '../components/Motion'
+import { heading, page, space, text } from '../lib/size'
 
 export const TermsConditions: React.FC = () => {
+  const navigate = useNavigate()
   const [businessName, setBusinessName] = useState('RWash')
 
   useEffect(() => {
@@ -24,121 +34,102 @@ export const TermsConditions: React.FC = () => {
     fetchSettings()
   }, [])
 
+  const sections = [
+    {
+      icon: <CheckCircle2 className="h-5 w-5" aria-hidden="true" />,
+      title: '1. Doorstep Detailing Service Terms',
+      body: 'By placing a booking through our portal or app, you agree that:',
+      points: [
+        'You own or have legal authority over the vehicle requested for cleaning.',
+        'You will ensure safe access to the vehicle location (driveway, apartment parking or approved slot) and electrical/water access if specified.',
+        'All valuable personal belongings inside the vehicle should be removed prior to interior steam or vacuum detailing.',
+      ],
+    },
+    {
+      icon: <Calendar className="h-5 w-5" aria-hidden="true" />,
+      title: '2. Booking, Rescheduling & Cancellations',
+      body: 'We value your time and allocate dedicated detailing teams for every scheduled slot:',
+      points: [
+        'Free rescheduling: you can modify your appointment up to 2 hours prior to the slot time without any penalty.',
+        'Cancellation window: cancellations made at least 3 hours before arrival receive a 100% refund to the original payment source.',
+        `Weather delays: in heavy rain or severe weather, ${businessName} reserves the right to re-align your slot with prior confirmation for safety.`,
+      ],
+    },
+    {
+      icon: <CreditCard className="h-5 w-5" aria-hidden="true" />,
+      title: '3. Payments, Pricing & Subscriptions',
+      body: 'All prices listed on our portal are transparent, with no hidden surcharges. For monthly subscription plans:',
+      points: [
+        'Subscriptions auto-renew according to your chosen cycle (monthly or quarterly).',
+        'You can pause or cancel your subscription plan at any time through the customer dashboard.',
+        'Invoices are automatically generated and downloadable after every completed service.',
+      ],
+    },
+    {
+      icon: <ShieldAlert className="h-5 w-5" aria-hidden="true" />,
+      title: '4. Pre-Inspection & Liability',
+      body: `Our detailing experts perform a quick digital pre-wash inspection. ${businessName} takes extreme care with pH-neutral products. Pre-existing paint chips, deep scratches or mechanical flaws noted prior to service will be logged in the booking record.`,
+      points: [],
+    },
+  ]
+
   return (
-    <div className="max-w-5xl mx-auto px-6 py-10 space-y-12 animate-fade-in font-sans text-left">
-      {/* HEADER BANNER */}
-      <div className="bg-gradient-to-r from-[#553118] via-[#724628] to-[#341B0A] rounded-3xl p-8 md:p-12 text-white shadow-xl relative overflow-hidden border border-amber-500/20">
-        <div className="absolute top-0 right-0 w-72 h-72 bg-amber-500/10 rounded-full blur-3xl" />
+    <div className={`${page.shell} ${space.page}`}>
+      {/* ── Header banner ──────────────────────────────────────────────── */}
+      <Reveal className="relative overflow-hidden border border-[var(--theme-border,#E2E8F0)] bg-[var(--theme-btn,#1E293B)] p-8 text-[var(--theme-btn-text,#fff)] md:p-12" style={{ borderRadius: 'var(--card-radius, 22px)' }}>
+        <div className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
         <div className="relative z-10 space-y-3">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-500/20 text-amber-300 text-[10px] font-bold rounded-full uppercase tracking-wider border border-amber-400/20">
-            <FileText className="h-3.5 w-3.5" /> Service Agreement
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" /> Service Agreement
           </span>
-          <h1 className="text-3xl md:text-5xl font-black text-white tracking-tight uppercase">
+          <h1 className={`font-black uppercase tracking-tight text-white ${heading.page}`}>
             Terms & Conditions
           </h1>
-          <p className="text-amber-100/90 text-xs md:text-sm max-w-2xl font-medium">
-            Please read these Terms and Conditions carefully before booking any car wash or detailing service with {businessName}.
+          <p className={`max-w-2xl font-medium text-white/85 ${text.bodyLg}`}>
+            Please read these terms carefully before booking any car wash or detailing service with {businessName}.
           </p>
-          <p className="text-[11px] text-amber-200/60 font-semibold pt-2">
-            Effective Date: {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+          <p className={`pt-2 font-semibold text-white/70 ${text.label}`}>
+            Effective date: {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
           </p>
         </div>
+      </Reveal>
+
+      {/* ── Sections ───────────────────────────────────────────────────── */}
+      <div className="space-y-6">
+        {sections.map((section) => (
+          <Card key={section.title} size="lg" className="space-y-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--theme-border,#E2E8F0)] bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_10%,transparent)] text-[var(--theme-p,#1E293B)]">
+                {section.icon}
+              </span>
+              <h2 className={`font-black uppercase tracking-tight ${text.title}`}>{section.title}</h2>
+            </div>
+            <p className={`font-medium leading-relaxed text-[var(--theme-text2,#334155)] ${text.body}`}>
+              {section.body}
+            </p>
+            {section.points.length > 0 && (
+              <ul className={`list-disc space-y-2 pl-5 font-medium text-[var(--theme-text2,#334155)] ${text.body}`}>
+                {section.points.map((point) => (
+                  <li key={point}>{point}</li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        ))}
       </div>
 
-      {/* TERMS SECTIONS */}
-      <div className="space-y-8 text-slate-700 dark:text-amber-100/80">
-        
-        {/* Section 1 */}
-        <section className="bg-white dark:bg-[#221105] p-6 md:p-8 rounded-2xl border border-amber-900/10 dark:border-amber-800/30 shadow-sm space-y-4">
-          <div className="flex items-center gap-3 text-[#724628] dark:text-amber-300">
-            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200/30">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-            <h2 className="text-lg font-black uppercase tracking-tight text-[#221105] dark:text-white">
-              1. Doorstep Detailing Service Terms
-            </h2>
-          </div>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-amber-200/70 font-medium">
-            By placing a booking through our portal or app, you agree that:
-          </p>
-          <ul className="list-disc list-inside text-xs space-y-2 pl-2 text-slate-600 dark:text-amber-200/70 font-medium">
-            <li>You own or have legal authority over the vehicle requested for cleaning.</li>
-            <li>You will ensure safe access to the vehicle location (driveway, apartment parking, or approved slot) and electrical/water access if specified.</li>
-            <li>All valuable personal belongings inside the vehicle should be removed prior to interior steam or vacuum detailing.</li>
-          </ul>
-        </section>
-
-        {/* Section 2 */}
-        <section className="bg-white dark:bg-[#221105] p-6 md:p-8 rounded-2xl border border-amber-900/10 dark:border-amber-800/30 shadow-sm space-y-4">
-          <div className="flex items-center gap-3 text-[#724628] dark:text-amber-300">
-            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200/30">
-              <Calendar className="h-5 w-5" />
-            </div>
-            <h2 className="text-lg font-black uppercase tracking-tight text-[#221105] dark:text-white">
-              2. Booking, Rescheduling & Cancellations
-            </h2>
-          </div>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-amber-200/70 font-medium">
-            We value your time and allocate dedicated detailing teams for every scheduled slot:
-          </p>
-          <ul className="list-disc list-inside text-xs space-y-2 pl-2 text-slate-600 dark:text-amber-200/70 font-medium">
-            <li><strong>Free Rescheduling:</strong> You can reschedule or modify your appointment up to 2 hours prior to the slot time without any penalty.</li>
-            <li><strong>Cancellation Window:</strong> Cancellations made at least 3 hours before arrival will receive a 100% full refund to the original payment source.</li>
-            <li><strong>Weather Delays:</strong> In case of heavy rain or severe weather, {businessName} reserves the right to re-align your slot with prior confirmation for safety.</li>
-          </ul>
-        </section>
-
-        {/* Section 3 */}
-        <section className="bg-white dark:bg-[#221105] p-6 md:p-8 rounded-2xl border border-amber-900/10 dark:border-amber-800/30 shadow-sm space-y-4">
-          <div className="flex items-center gap-3 text-[#724628] dark:text-amber-300">
-            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200/30">
-              <CreditCard className="h-5 w-5" />
-            </div>
-            <h2 className="text-lg font-black uppercase tracking-tight text-[#221105] dark:text-white">
-              3. Payments, Pricing & Subscriptions
-            </h2>
-          </div>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-amber-200/70 font-medium">
-            All prices listed on the RWash portal are transparent with no hidden surcharges. For monthly subscription plans:
-          </p>
-          <ul className="list-disc list-inside text-xs space-y-2 pl-2 text-slate-600 dark:text-amber-200/70 font-medium">
-            <li>Subscriptions auto-renew according to your chosen cycle (Monthly/Quarterly).</li>
-            <li>You can pause or cancel your subscription plan at any time through the Client Portal dashboard.</li>
-            <li>Invoices are automatically generated and downloadable after every completed service.</li>
-          </ul>
-        </section>
-
-        {/* Section 4 */}
-        <section className="bg-white dark:bg-[#221105] p-6 md:p-8 rounded-2xl border border-amber-900/10 dark:border-amber-800/30 shadow-sm space-y-4">
-          <div className="flex items-center gap-3 text-[#724628] dark:text-amber-300">
-            <div className="p-2.5 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200/30">
-              <ShieldAlert className="h-5 w-5" />
-            </div>
-            <h2 className="text-lg font-black uppercase tracking-tight text-[#221105] dark:text-white">
-              4. Pre-Inspection & Liability
-            </h2>
-          </div>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-amber-200/70 font-medium">
-            Our detailing experts perform a quick digital pre-wash inspection. {businessName} takes extreme care with pH-neutral products. Pre-existing paint chips, deep scratches, or mechanical flaws noted prior to service will be logged in the booking record.
-          </p>
-        </section>
-
-      </div>
-
-      {/* FOOTER CALLOUT */}
-      <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      {/* ── Help box ───────────────────────────────────────────────────── */}
+      <Card size="lg" className="flex flex-col items-center justify-between gap-4 sm:flex-row">
         <div>
-          <h4 className="text-sm font-black text-[#221105] dark:text-white uppercase tracking-tight">Questions Regarding Terms?</h4>
-          <p className="text-xs text-slate-600 dark:text-amber-200/70 mt-0.5">Reach out to our customer support desk for assistance.</p>
+          <h3 className={`font-black uppercase tracking-tight ${text.lead}`}>Questions regarding terms?</h3>
+          <p className={`mt-0.5 font-medium text-[var(--theme-text2,#334155)] ${text.body}`}>
+            Reach out to our customer support desk for assistance.
+          </p>
         </div>
-        <Link
-          to="/contact"
-          className="px-6 py-2.5 bg-[#724628] hover:bg-[#553118] text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center gap-2"
-        >
-          <span>Contact Us</span>
-          <ChevronRight className="h-4 w-4" />
-        </Link>
-      </div>
+        <Button size="md" onClick={() => navigate('/contact')}>
+          Contact Us
+        </Button>
+      </Card>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { cx, sortCx } from "@/utils/cx";
+import { sanitizeHtml } from "@/utils/sanitizeHtml";
 import { SOCIAL_COLOR_LOGOS } from "@/components/base/social-button/social-color-logos";
 import {
   SOCIAL_PROVIDERS,
@@ -169,8 +170,9 @@ export function SocialButton({ href, ...props }: SocialButtonProps | SocialButto
         DARK_INVERTED_BRANDS.has(brand) && "dark:[&_path]:fill-white",
       )}
       // The mark carries its own fills, so it goes in as markup. This is a
-      // build-time constant from this repo, never caller- or user-supplied.
-      dangerouslySetInnerHTML={{ __html: colorLogo.body }}
+      // build-time constant from this repo, never caller- or user-supplied —
+      // sanitised anyway as defence in depth (stored-XSS audit, §6.1).
+      dangerouslySetInnerHTML={{ __html: sanitizeHtml(colorLogo.body) }}
     />
   ) : (
     <svg

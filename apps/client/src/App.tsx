@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
+import { AnimatePresence } from 'motion/react'
 import { ClientAuthProvider, useClientAuth } from './context/ClientAuthContext'
+import { CartProvider } from './context/CartContext'
 import { ToastProvider } from './context/ToastContext'
 import { ToastContainer } from './components/Toast'
 import { ClientSidebar } from './components/ClientSidebar'
@@ -8,21 +10,23 @@ import { ClientHeader } from './components/ClientHeader'
 import { Navbar } from './components/Navbar'
 import { Footer } from './components/Footer'
 import { FullPageSpinner } from './components/Spinner'
-import { Car } from 'lucide-react'
 import { CookieConsent } from './components/CookieConsent'
 
-// Landing page stays eager for the fastest first paint.
+// Main home screen (Blinkit-style) and the classic landing page stay eager
+// for the fastest first paint. `/` is the storefront home; `/landing` keeps
+// the original hero landing page exactly as it was.
 import { Home } from './pages/Home'
+import { BlinkitHome } from './pages/BlinkitHome'
 
 // Every other route is lazy-loaded so the entry bundle stays small.
-const PublicServices = React.lazy(() => import('./pages/PublicServices').then((m) => ({ default: m.PublicServices })))
+const ServiceDetail = React.lazy(() => import('./pages/ServiceDetail').then((m) => ({ default: m.ServiceDetail })))
+const Checkout = React.lazy(() => import('./pages/Checkout').then((m) => ({ default: m.Checkout })))
+const PaymentStatus = React.lazy(() => import('./pages/PaymentStatus').then((m) => ({ default: m.PaymentStatus })))
 const PublicBooking = React.lazy(() => import('./pages/PublicBooking').then((m) => ({ default: m.PublicBooking })))
 const PublicAbout = React.lazy(() => import('./pages/PublicAbout').then((m) => ({ default: m.PublicAbout })))
 const PublicContact = React.lazy(() => import('./pages/PublicContact').then((m) => ({ default: m.PublicContact })))
 const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy').then((m) => ({ default: m.PrivacyPolicy })))
 const TermsConditions = React.lazy(() => import('./pages/TermsConditions').then((m) => ({ default: m.TermsConditions })))
-const ClientLogin = React.lazy(() => import('./pages/ClientLogin').then((m) => ({ default: m.ClientLogin })))
-const ClientSignup = React.lazy(() => import('./pages/ClientSignup').then((m) => ({ default: m.ClientSignup })))
 const ClientSetupProfile = React.lazy(() => import('./pages/ClientSetupProfile').then((m) => ({ default: m.ClientSetupProfile })))
 const ResetPassword = React.lazy(() => import('./pages/ResetPassword').then((m) => ({ default: m.ResetPassword })))
 const ClientDashboard = React.lazy(() => import('./pages/ClientDashboard').then((m) => ({ default: m.ClientDashboard })))
@@ -38,10 +42,20 @@ interface LayoutProps {
 }
 
 const PublicLayout: React.FC<LayoutProps> = ({ children }) => {
+  // The floating navbar is `fixed`, so the page content needs a top offset to
+  // clear it. On the landing page the hero manages that offset itself, so we
+  // drop the padding there — otherwise the banner floats away from the header.
+  const { pathname } = useLocation()
+  const isHome = pathname === '/' || pathname === '/landing'
+
   return (
-    <div className="flex flex-col min-h-screen bg-[#FFF8F0] dark:bg-[#120702] text-[#3D1E0B] dark:text-[#FFF5EB] font-sans transition-colors duration-300">
+    <div className="flex flex-col min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F19] text-[#0F172A] dark:text-[#F8FAFC] font-sans transition-colors duration-300">
       <Navbar />
-      <main className="flex-grow py-8 pt-28 bg-[#FFF8F0] dark:bg-[#120702]">
+      <main
+        className={`flex-grow bg-[#F8FAFC] dark:bg-[#0B0F19] ${
+          isHome ? '' : 'py-8 pt-28'
+        }`}
+      >
         {children}
       </main>
       <Footer />
@@ -50,8 +64,18 @@ const PublicLayout: React.FC<LayoutProps> = ({ children }) => {
 }
 
 const ClientLayout: React.FC<LayoutProps> = ({ children }) => {
-  const { user, customer, isProfileComplete, logout, loading } = useClientAuth()
+  const { user, customer, isProfileComplete, logout, loading, profileError, refreshProfile } = useClientAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+
+  const handleRetryProfile = async () => {
+    setRetrying(true)
+    try {
+      await refreshProfile()
+    } finally {
+      setRetrying(false)
+    }
+  }
 
   if (loading) {
     return <FullPageSpinner />
@@ -67,19 +91,19 @@ const ClientLayout: React.FC<LayoutProps> = ({ children }) => {
 
   if (customer && customer.status === 'Suspended') {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-amber-50 dark:bg-[#120702] p-6 text-center font-sans">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-amber-50 dark:bg-[#0B0F19] p-6 text-center font-sans">
         <div className="w-16 h-16 bg-rose-50 text-rose-600 rounded-3xl flex items-center justify-center border border-rose-100 shadow-sm mx-auto mb-4">
           <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
         </div>
-        <h1 className="text-xl font-extrabold text-[#3D1E0B] dark:text-white">Account Suspended</h1>
+        <h1 className="text-xl font-extrabold text-[#0F172A] dark:text-white">Account Suspended</h1>
         <p className="text-xs text-slate-500 max-w-sm mt-2">
           Your client portal access has been suspended by the administrator. Please reach out to customer support to resolve this issue.
         </p>
         <button
           onClick={() => logout()}
-          className="mt-6 px-6 py-3 bg-[#381403] hover:bg-[#210E04] text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
+          className="mt-6 px-6 py-3 bg-[#1E293B] hover:bg-[#151D2C] text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
         >
           Sign Out
         </button>
@@ -88,31 +112,79 @@ const ClientLayout: React.FC<LayoutProps> = ({ children }) => {
   }
 
   return (
-    <div className="flex h-dvh bg-[#FFF8F0] dark:bg-[#120702] text-[#3D1E0B] dark:text-[#FFF5EB] overflow-hidden font-sans transition-colors duration-300">
+    <div className="flex h-dvh bg-[#F8FAFC] dark:bg-[#0B0F19] text-[#0F172A] dark:text-[#F8FAFC] overflow-hidden font-sans transition-colors duration-300">
       <ClientSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex flex-col flex-1 overflow-hidden">
         <ClientHeader onMenuClick={() => setSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto px-6 py-6 bg-[#FFF8F0] dark:bg-[#120702]">
-          <div className="max-w-5xl mx-auto">{children}</div>
+        <main className="flex-1 overflow-y-auto px-6 py-6 bg-[#F8FAFC] dark:bg-[#0B0F19]">
+          <div className="max-w-5xl mx-auto">
+            {profileError && (
+              <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between gap-3">
+                <span className="font-medium">{profileError}</span>
+                <button
+                  type="button"
+                  onClick={handleRetryProfile}
+                  disabled={retrying}
+                  aria-busy={retrying}
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {retrying ? (
+                    <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+                  ) : (
+                    'Retry'
+                  )}
+                </button>
+              </div>
+            )}
+            {children}
+          </div>
         </main>
       </div>
     </div>
   )
 }
 
-import { supabase } from './supabaseClient'
+import { supabase } from './lib/supabase'
 import { applyTheme } from './utils/themeHelper'
+
+// /login and /signup no longer render a page: logged-in users go to their
+// destination, guests land on home with the auth popup opened (Flipkart style).
+const AuthRouteGate: React.FC = () => {
+  const navigate = useNavigate()
+  const { user, isProfileComplete } = useClientAuth()
+  useEffect(() => {
+    if (user && sessionStorage.getItem('signup_flow_active') !== '1') {
+      navigate(!isProfileComplete ? '/setup-profile' : '/dashboard', { replace: true })
+      return
+    }
+    window.dispatchEvent(new Event('rwash:open-auth'))
+    navigate('/', { replace: true })
+  }, [user, isProfileComplete, navigate])
+  return null
+}
 
 const AppContent: React.FC = () => {
   const { user, isProfileComplete, loading } = useClientAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [showSplash, setShowSplash] = useState(true)
-  const [progress, setProgress] = useState(0)
+  const [splashLanded, setSplashLanded] = useState(false)
+  const [brandName, setBrandName] = useState(() => localStorage.getItem('rwash_brand_name') || 'RWash')
 
-  // Auto-redirect authenticated user based on database verification
+  useEffect(() => {
+    // Keep the real header brand hidden until the splash wordmark lands right
+    // on top of it, then reveal it underneath for a seamless handoff.
+    document.documentElement.dataset.splash = showSplash && !splashLanded ? 'on' : 'off'
+    return () => { document.documentElement.dataset.splash = 'off' }
+  }, [showSplash, splashLanded])
+
+  // Auto-redirect authenticated user based on database verification.
+  // Skipped while the multi-step signup flow is mid-password (session is
+  // created at the email-OTP step — see ClientLogin).
   useEffect(() => {
     if (user) {
+      const signupFlowActive = sessionStorage.getItem('signup_flow_active') === '1'
+      if (signupFlowActive) return
       if (location.pathname === '/login' || location.pathname === '/signup' || window.location.hash.includes('access_token')) {
         if (!isProfileComplete) {
           navigate('/setup-profile', { replace: true })
@@ -206,95 +278,39 @@ const AppContent: React.FC = () => {
     }
     window.addEventListener('storage', onStorage)
 
-    // 2. 0 to 100% Progress simulation
-    const interval = setInterval(() => {
-      setProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval)
-          setShowSplash(false)
-          return 100
-        }
-        return prev + 10
-      })
-    }, 15)
-
+      // 2. Splash intro (animate-ui style) then zoom into header.
+    // showSplash is cleared by the splash component when ready.
     return () => {
-      clearInterval(interval)
       supabase.removeChannel(channel)
       window.removeEventListener('storage', onStorage)
     }
   }, [])
 
-  if (loading || showSplash) {
-    return (
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-5 overflow-hidden font-sans transition-colors duration-300"
-        style={{ backgroundColor: 'var(--theme-bg, #FFF8F0)', color: 'var(--theme-text, #3D1E0B)' }}
-      >
-        <div
-          className="absolute top-1/4 left-1/4 h-72 w-72 rounded-full blur-3xl opacity-20 animate-pulse"
-          style={{ backgroundColor: 'var(--theme-p, #8C471E)' }}
-        />
-        <div
-          className="absolute bottom-1/4 right-1/4 h-64 w-64 rounded-full blur-3xl opacity-10"
-          style={{ backgroundColor: 'var(--theme-accent, #A65D2E)' }}
-        />
-        <div
-          className="relative w-full max-w-sm rounded-3xl border p-8 text-center shadow-2xl animate-fade-in"
-          style={{
-            backgroundColor: 'var(--theme-card, #FFFFFF)',
-            borderColor: 'var(--theme-border, #E6CBB2)',
-          }}
-        >
-          <div className="relative mx-auto h-24 w-24">
-            <div
-              className="absolute inset-0 rounded-full blur-xl opacity-30 animate-pulse"
-              style={{ backgroundColor: 'var(--theme-p, #8C471E)' }}
-            />
-            <div
-              className="absolute inset-1 rounded-full border-4 border-t-transparent animate-spin"
-              style={{ borderColor: 'var(--theme-p, #8C471E)', borderTopColor: 'transparent' }}
-            />
-            <div
-              className="absolute inset-0 flex items-center justify-center rounded-2xl shadow-lg"
-              style={{ backgroundColor: 'var(--theme-btn, #8C471E)', color: 'var(--theme-btn-text, #FFFFFF)' }}
-            >
-              <Car className="h-10 w-10" strokeWidth={2.2} />
-            </div>
-          </div>
-          <h1 className="mt-6 font-display text-2xl font-black uppercase tracking-tight">RWash</h1>
-          <p
-            className="mt-1 text-[9px] font-black uppercase tracking-[0.28em]"
-            style={{ color: 'var(--theme-text2, #542E16)' }}
-          >
-            Detailing Redefined
-          </p>
-          <div
-            className="mt-6 h-1.5 w-full overflow-hidden rounded-full"
-            style={{ backgroundColor: 'color-mix(in srgb, var(--theme-p, #8C471E) 14%, transparent)' }}
-          >
-            <div
-              className="h-full rounded-full transition-all duration-75"
-              style={{ width: `${progress}%`, backgroundColor: 'var(--theme-p, #8C471E)' }}
-            />
-          </div>
-          <p
-            className="mt-4 text-xs font-bold uppercase tracking-wider"
-            style={{ color: 'var(--theme-text2, #542E16)' }}
-          >
-            Loading your experience… {progress}%
-          </p>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <React.Suspense fallback={<FullPageSpinner />}>
+    <React.Suspense fallback={<FullPageSpinner brandName={brandName} />}>
+      <AnimatePresence>
+        {showSplash && (
+          <FullPageSpinner
+            key="splash"
+            brandName={brandName}
+            splash
+            onLand={() => setSplashLanded(true)}
+            onDone={() => setShowSplash(false)}
+          />
+        )}
+      </AnimatePresence>
     <Routes>
       {/* Public Pages */}
       <Route
         path="/"
+        element={
+          <PublicLayout>
+            <BlinkitHome />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/landing"
         element={
           <PublicLayout>
             <Home />
@@ -303,9 +319,29 @@ const AppContent: React.FC = () => {
       />
       <Route
         path="/services"
+        element={<Navigate to="/" replace />}
+      />
+      <Route
+        path="/services/:id"
         element={
           <PublicLayout>
-            <PublicServices />
+            <ServiceDetail />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/checkout"
+        element={
+          <PublicLayout>
+            <Checkout />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/payment/status"
+        element={
+          <PublicLayout>
+            <PaymentStatus />
           </PublicLayout>
         }
       />
@@ -371,23 +407,11 @@ const AppContent: React.FC = () => {
       />
       <Route
         path="/login"
-        element={
-          user ? (
-            !isProfileComplete ? <Navigate to="/setup-profile" replace /> : <Navigate to="/dashboard" replace />
-          ) : (
-            <ClientLogin />
-          )
-        }
+        element={<AuthRouteGate />}
       />
       <Route
         path="/signup"
-        element={
-          user ? (
-            !isProfileComplete ? <Navigate to="/setup-profile" replace /> : <Navigate to="/dashboard" replace />
-          ) : (
-            <ClientLogin />
-          )
-        }
+        element={<AuthRouteGate />}
       />
       <Route
         path="/reset-password"
@@ -459,7 +483,6 @@ const AppContent: React.FC = () => {
   )
 }
 
-import { SupportChat } from './components/SupportChat'
 import { ScrollToTop } from './components/ScrollToTop'
 
 const App: React.FC = () => {
@@ -468,10 +491,11 @@ const App: React.FC = () => {
       <ScrollToTop />
       <ToastProvider>
         <ClientAuthProvider>
-          <AppContent />
-          <SupportChat />
-          <ToastContainer />
-          <CookieConsent />
+          <CartProvider>
+            <AppContent />
+            <ToastContainer />
+            <CookieConsent />
+          </CartProvider>
         </ClientAuthProvider>
       </ToastProvider>
     </BrowserRouter>

@@ -1,10 +1,20 @@
+// Membership passes — the subscription catalogue.
+//
+// One card per plan, the active pass gets its own panel. Everything uses the
+// runtime theme tokens and the shared kit.
+
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Sparkles, CheckCircle2, ShieldCheck, Calendar, IndianRupee, CreditCard, Tag } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useClientAuth } from '../context/ClientAuthContext'
 import { useToast } from '../context/ToastContext'
 import { Spinner } from '../components/Spinner'
+import { Button } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Badge } from '../components/ui/badge'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { Reveal, Stagger, StaggerItem } from '../components/Motion'
 
 interface Subscription {
   id: string;
@@ -34,7 +44,7 @@ const DEFAULT_CLIENT_PLANS: SubscriptionPlan[] = [
     name: 'Basic Shield Plan',
     price: 999,
     billing_cycle: 'Monthly',
-    offer_tag: '🔥 20% OFF',
+    offer_tag: '20% OFF',
     features: [
       '2 Doorstep Steam Washes / Mo',
       'Exterior Wash & Polish',
@@ -48,7 +58,7 @@ const DEFAULT_CLIENT_PLANS: SubscriptionPlan[] = [
     name: 'Pro Gloss Monthly',
     price: 1999,
     billing_cycle: 'Monthly',
-    offer_tag: '⭐ BEST VALUE',
+    offer_tag: 'BEST VALUE',
     features: [
       '4 Doorstep Steam Washes / Mo',
       'Full Interior Deep Vacuuming',
@@ -63,7 +73,7 @@ const DEFAULT_CLIENT_PLANS: SubscriptionPlan[] = [
     name: 'VIP Detailing Club',
     price: 3999,
     billing_cycle: 'Quarterly',
-    offer_tag: '👑 VIP SPECIAL',
+    offer_tag: 'VIP SPECIAL',
     features: [
       'Unlimited Detailing Washes / Quarter',
       'Complete Engine & Leather Care',
@@ -77,11 +87,14 @@ const DEFAULT_CLIENT_PLANS: SubscriptionPlan[] = [
 
 export const ClientSubscriptions: React.FC = () => {
   const navigate = useNavigate()
-  const { user, customer } = useClientAuth()
+  const { customer } = useClientAuth()
   const { showToast } = useToast()
   const [loading, setLoading] = useState(true)
   const [activeSub, setActiveSub] = useState<Subscription | null>(null)
   const [availablePlans, setAvailablePlans] = useState<SubscriptionPlan[]>(DEFAULT_CLIENT_PLANS)
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [goldLogo, setGoldLogo] = useState<string | null>(null)
 
   const fetchSubscriptionAndPlans = async () => {
     setLoading(true)
@@ -122,6 +135,16 @@ export const ClientSubscriptions: React.FC = () => {
           setActiveSub(data)
         }
       }
+
+      // 3. Gold logo for subscription branding (Admin > Logos, kind gold)
+      const { data: goldData } = await (supabase as any)
+        .from('logos')
+        .select('image_url')
+        .eq('is_active', true)
+        .eq('kind', 'gold')
+        .order('sort_order', { ascending: true })
+        .limit(1)
+      if (goldData?.[0]?.image_url) setGoldLogo(goldData[0].image_url)
     } catch (err: any) {
       console.warn('Fetch subscriptions error:', err)
       setAvailablePlans(DEFAULT_CLIENT_PLANS)
@@ -135,15 +158,14 @@ export const ClientSubscriptions: React.FC = () => {
   }, [customer])
 
   const handleOpenCheckout = (plan: SubscriptionPlan) => {
-    showToast(`Redirecting to Booking Checkout for ${plan.name}...`, 'info')
+    showToast(`Redirecting to booking checkout for ${plan.name}...`, 'info')
     navigate('/dashboard/book')
   }
 
   const handleCancelSub = async () => {
-    if (!activeSub) return
-    if (!window.confirm('Are you sure you want to cancel your detailing pass? You will retain access until the end of your billing cycle.')) return
-
+    if (!activeSub || cancelling) return
     try {
+      setCancelling(true)
       const { error } = await supabase
         .from('subscriptions')
         .update({ status: 'Cancelled' })
@@ -151,134 +173,168 @@ export const ClientSubscriptions: React.FC = () => {
 
       if (error) throw error
       showToast('Subscription cancelled successfully.', 'info')
+      setConfirmCancel(false)
       fetchSubscriptionAndPlans()
     } catch (err: any) {
       showToast('Cancellation failed: ' + err.message, 'error')
+    } finally {
+      setCancelling(false)
     }
   }
 
   if (loading) {
     return (
-      <div className="py-20 flex justify-center">
+      <div className="flex justify-center py-20">
         <Spinner size="large" />
       </div>
     )
   }
 
   return (
-    <div className="space-y-8 animate-fade-in text-left">
-      <div>
-        <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight flex items-center gap-2">
-          <ShieldCheck className="h-5.5 w-5.5 text-[#8B5E3C] dark:text-amber-400" />
-          <span>My Detailing Subscription & Membership Passes</span>
-        </h1>
-        <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">Subscribe to detailing passes and unlock premium wash cycles with exclusive offer pricing.</p>
-      </div>
-
-      {activeSub ? (
-        /* Active Subscription Details Card */
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 md:p-8 shadow-xs flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-          <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                activeSub.status === 'Active' 
-                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-450' 
-                  : 'bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-450'
-              }`}>
-                {activeSub.status}
-              </span>
-              <h2 className="text-lg font-black text-slate-800 dark:text-white">{activeSub.plan_name}</h2>
-            </div>
-            
-            <div className="grid grid-cols-2 gap-x-8 gap-y-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                <IndianRupee className="h-4 w-4 text-slate-400" />
-                <span>Price: <strong className="text-slate-700 dark:text-slate-200">₹{activeSub.price} / {activeSub.billing_cycle || 'month'}</strong></span>
-              </div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                <Calendar className="h-4 w-4 text-slate-400" />
-                <span>Renews: <strong className="text-slate-700 dark:text-slate-200">{new Date(activeSub.end_date).toLocaleDateString()}</strong></span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2.5 w-full md:w-auto">
-            {activeSub.status === 'Active' ? (
-              <button
-                onClick={handleCancelSub}
-                className="px-6 py-3 border border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/20 text-rose-600 font-bold text-xs rounded-2xl transition-all cursor-pointer text-center"
-              >
-                Cancel Subscription
-              </button>
-            ) : (
-              <p className="text-[10px] font-bold text-amber-500 uppercase tracking-wider md:text-right">
-                Cancelled - active until {new Date(activeSub.end_date).toLocaleDateString()}
-              </p>
-            )}
+    <div className="space-y-8 text-left">
+      <Reveal>
+        <div className="flex items-center gap-3">
+          {goldLogo && (
+            <img
+              src={goldLogo}
+              alt="RWash Gold"
+              className="h-12 w-12 shrink-0 rounded-full border border-[var(--theme-border,#E2E8F0)] bg-white object-cover p-0.5 shadow-sm"
+            />
+          )}
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-[var(--theme-text,#0F172A)]">
+              My detailing membership passes
+            </h1>
+            <p className="mt-0.5 text-xs text-[var(--theme-text2,#334155)]">
+              Subscribe to a pass and unlock premium wash cycles with exclusive offer pricing.
+            </p>
           </div>
         </div>
-      ) : (
-        /* Dynamic Subscription Plans Grid */
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
-          {availablePlans.map((plan) => (
-            <div
-              key={plan.id || plan.name}
-              className={`bg-white dark:bg-slate-900 rounded-3xl border overflow-hidden flex flex-col justify-between transition-all relative ${
-                plan.popular 
-                  ? 'border-[#8B5E3C] dark:border-amber-500 shadow-md ring-2 ring-amber-500/10' 
-                  : 'border-slate-200 dark:border-slate-800 shadow-xs'
-              }`}
-            >
-              {/* Offer Tag Badge */}
-              {plan.offer_tag && (
-                <div className="absolute top-3 left-4 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-md flex items-center gap-1">
-                  <Tag className="h-3 w-3" />
-                  <span>{plan.offer_tag}</span>
-                </div>
-              )}
+      </Reveal>
 
-              {plan.popular && (
-                <span className="absolute top-3 right-3 bg-[#8B5E3C] text-white text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full flex items-center gap-1 shadow-xs">
-                  <Sparkles className="h-3 w-3" />
-                  <span>Best Deal</span>
+      {activeSub ? (
+        <Reveal as="article">
+          <Card className="elev-sm flex flex-col items-start justify-between gap-6 p-6 md:flex-row md:items-center md:p-8" style={{ background: 'linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 55%)', borderColor: '#F59E0B' }}>
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <Badge tone={activeSub.status === 'Active' ? 'success' : 'warning'}>
+                  {activeSub.status}
+                </Badge>
+                <span className="rounded-full bg-amber-500 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-white">
+                  Gold Member
                 </span>
+                <h2 className="text-lg font-black text-[var(--theme-text,#0F172A)]">
+                  {activeSub.plan_name}
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-8 gap-y-3">
+                <p className="text-xs font-semibold text-[var(--theme-text2,#334155)]">
+                  Price:{' '}
+                  <strong className="text-[var(--theme-text,#0F172A)]">
+                    ₹{activeSub.price} / {activeSub.billing_cycle || 'month'}
+                  </strong>
+                </p>
+                <p className="text-xs font-semibold text-[var(--theme-text2,#334155)]">
+                  Renews:{' '}
+                  <strong className="text-[var(--theme-text,#0F172A)]">
+                    {new Date(activeSub.end_date).toLocaleDateString()}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="w-full md:w-auto">
+              {activeSub.status === 'Active' ? (
+                <Button variant="danger" className="w-full" onClick={() => setConfirmCancel(true)}>
+                  Cancel Subscription
+                </Button>
+              ) : (
+                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-600 md:text-right">
+                  Cancelled — active until {new Date(activeSub.end_date).toLocaleDateString()}
+                </p>
               )}
-              
-              <div className="p-6 space-y-6 pt-10">
-                <div className="space-y-2">
-                  <h3 className="font-extrabold text-slate-800 dark:text-white text-base">{plan.name}</h3>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-black text-slate-900 dark:text-white">₹{plan.price}</span>
-                    <span className="text-slate-500 dark:text-slate-400 text-xs font-semibold">/{plan.billing_cycle || 'month'}</span>
+            </div>
+          </Card>
+        </Reveal>
+      ) : (
+        <Stagger className="grid grid-cols-1 gap-6 md:grid-cols-3" gap={0.07}>
+          {availablePlans.map((plan) => (
+            <StaggerItem key={plan.id || plan.name}>
+              <Card
+                className={
+                  'flex h-full flex-col overflow-hidden p-0 transition-shadow duration-300 hover:elev-lg ' +
+                  (plan.popular
+                    ? 'border-amber-500 shadow-[0_18px_40px_-18px_rgba(245,158,11,0.55)] ring-2 ring-amber-500/30'
+                    : '')
+                }
+              >
+                {plan.popular && (
+                  <div className="h-1.5 w-full bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-600" aria-hidden="true" />
+                )}
+                <div className="relative p-6 pt-10">
+                  {plan.offer_tag && (
+                    <span className="absolute left-4 top-3 rounded-full bg-[var(--theme-btn,#1E293B)] px-3 py-1 text-[10px] font-black uppercase tracking-wider text-[var(--theme-btn-text,#fff)]">
+                      {plan.offer_tag}
+                    </span>
+                  )}
+                  {plan.popular && (
+                    <span className="absolute right-4 top-3 rounded-full border border-[var(--theme-border,#E2E8F0)] px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-[var(--theme-p,#1E293B)]">
+                      Best Deal
+                    </span>
+                  )}
+
+                  <h3 className="text-base font-extrabold text-[var(--theme-text,#0F172A)]">
+                    {plan.name}
+                  </h3>
+                  <div className="mt-2 flex items-baseline gap-1">
+                    <span className="text-3xl font-black text-[var(--theme-text,#0F172A)]">
+                      ₹{plan.price}
+                    </span>
+                    <span className="text-xs font-semibold text-[var(--theme-text2,#334155)]">
+                      /{plan.billing_cycle || 'month'}
+                    </span>
                   </div>
                 </div>
 
-                <div className="space-y-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  {Array.isArray(plan.features) && plan.features.map((feat, idx) => (
-                    <div key={idx} className="flex items-center gap-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-500 flex-shrink-0" />
-                      <span>{feat}</span>
-                    </div>
-                  ))}
+                <div className="flex-1 space-y-3.5 border-t border-[var(--theme-border,#E2E8F0)] p-6 pt-5">
+                  {Array.isArray(plan.features) &&
+                    plan.features.map((feat, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-2.5 text-xs font-semibold text-[var(--theme-text2,#334155)]"
+                      >
+                        <CheckCircle2 className="mt-px h-4 w-4 shrink-0 text-emerald-500" />
+                        <span>{feat}</span>
+                      </div>
+                    ))}
                 </div>
-              </div>
 
-              <div className="p-6 bg-slate-50/50 dark:bg-slate-950/40 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  onClick={() => handleOpenCheckout(plan)}
-                  className={`w-full py-3 font-bold text-xs uppercase tracking-wider rounded-2xl transition-all cursor-pointer text-center ${
-                    plan.popular
-                      ? 'bg-[#8B5E3C] hover:bg-[#6D472B] text-white shadow-md'
-                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  Subscribe Now
-                </button>
-              </div>
-            </div>
+                <div className="border-t border-[var(--theme-border,#E2E8F0)] p-5">
+                  <Button
+                    variant={plan.popular ? 'primary' : 'outline'}
+                    className="w-full"
+                    onClick={() => handleOpenCheckout(plan)}
+                  >
+                    Subscribe Now
+                  </Button>
+                </div>
+              </Card>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmCancel}
+        onClose={() => setConfirmCancel(false)}
+        onConfirm={handleCancelSub}
+        title="Cancel Membership Pass"
+        message="You will retain access until the end of your current billing cycle. Continue?"
+        confirmText="Yes, Cancel Subscription"
+        isLoading={cancelling}
+        isDanger
+      />
     </div>
   )
 }

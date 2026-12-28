@@ -1,0 +1,53 @@
+# Supabase CLI configuration (audit fix 2026-12-06).
+#
+# verify_jwt per function mirrors the live gateway configuration so a future
+# `supabase functions deploy` from a clean checkout cannot silently change who
+# can call what. Functions that do their own auth (or must accept anonymous /
+# third-party callers) run with verify_jwt = false:
+#
+#   check-registration   public signup check (rate-limited, no session yet)
+#   otp-auth             public OTP proxy (rate-limited)
+#   verify-captcha       public captcha check
+#   cashfree-webhook     called by Cashfree (signature-verified in code)
+#   track-notification   public push click/open tracking
+#   booking-notify       public booking notification trigger
+#   send-sms             Supabase Auth SMS hook (signature-verified in code)
+#
+# Everything else requires a Supabase JWT at the gateway.
+
+project_id = "CarWash"
+
+[functions.check-registration]
+verify_jwt = false
+
+[functions.otp-auth]
+verify_jwt = false
+
+[functions.verify-captcha]
+verify_jwt = false
+
+[functions.cashfree-webhook]
+verify_jwt = false
+
+[functions.track-notification]
+verify_jwt = false
+
+[functions.booking-notify]
+verify_jwt = false
+
+[functions.register-fcm-token]
+verify_jwt = true
+
+[functions.cashfree-order]
+verify_jwt = true
+
+[functions.cashfree-verify]
+verify_jwt = true
+
+[functions.send-notification]
+verify_jwt = true
+
+# Called by Supabase Auth before the user has a session, so the gateway cannot
+# check a JWT. The function verifies the standard-webhooks signature instead.
+[functions.send-sms]
+verify_jwt = false

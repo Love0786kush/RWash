@@ -13,11 +13,21 @@ export interface StatusUpdateData {
   vehicleInfo?: string;
 }
 
-const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID || 'service_caw5auv'
-const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID || 'template_9f59ra8'
-const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY || 'fR-Acs-Nvu2OGJMmu'
+// Credentials come from the build environment only — never ship hardcoded
+// fallbacks, otherwise the public key/template IDs are extractable from the
+// bundle and can be abused for quota theft / spam.
+const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID as string | undefined
+const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID as string | undefined
+const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY as string | undefined
+
+const isEmailConfigured = () =>
+  Boolean(EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID && EMAILJS_PUBLIC_KEY)
 
 export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{ success: boolean; message: string }> => {
+  if (!isEmailConfigured()) {
+    if (import.meta.env.DEV) console.warn('[email] EmailJS is not configured (VITE_EMAILJS_* missing)')
+    return { success: false, message: 'Email service is not configured.' }
+  }
   try {
     if (import.meta.env.DEV) console.log(`[ADMIN AUTOMATIC EMAIL] Sending EmailJS invoice to ${data.customerEmail}...`)
 
@@ -66,6 +76,10 @@ export const sendBookingConfirmationEmail = async (data: InvoiceData): Promise<{
 }
 
 export const sendBookingStatusUpdateEmail = async (data: StatusUpdateData): Promise<{ success: boolean; message: string }> => {
+  if (!isEmailConfigured()) {
+    if (import.meta.env.DEV) console.warn('[email] EmailJS is not configured (VITE_EMAILJS_* missing)')
+    return { success: false, message: 'Email service is not configured.' }
+  }
   try {
     if (import.meta.env.DEV) console.log(`[ADMIN AUTOMATIC STATUS DISPATCH] Sending EmailJS status '${data.newStatus}' to ${data.customerEmail}...`)
 

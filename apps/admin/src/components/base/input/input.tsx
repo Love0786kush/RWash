@@ -265,6 +265,9 @@ export interface InputProps
       | "fieldClassName"
       | "groupRef"
       | "ref"
+      | "min"
+      | "max"
+      | "step"
     > {
   label?: ReactNode;
   hint?: ReactNode;
@@ -296,6 +299,9 @@ export function Input({
   fieldClassName,
   ref,
   groupRef,
+  min,
+  max,
+  step,
   className,
   ...textFieldProps
 }: InputProps) {
@@ -326,6 +332,9 @@ export function Input({
             ref={ref}
             groupRef={groupRef}
             placeholder={placeholder}
+            min={min}
+            max={max}
+            step={step}
             leadingIcon={leadingIcon}
             trailingIcon={trailingIcon}
             leadingAddon={leadingAddon}

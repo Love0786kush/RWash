@@ -2,8 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,6 +23,20 @@
           if (!raw) return;
           var cfg = JSON.parse(raw);
           if (!cfg || !cfg.light || !cfg.dark) return;
+          // Neutralize legacy brown theme (brown shade removal)
+          try {
+            var p = String((cfg.light && cfg.light.primary) || '').toUpperCase();
+            var bg = String((cfg.light && cfg.light.bg) || '').toUpperCase();
+            var name = String(cfg.presetName || '').toLowerCase();
+            var brown = p === '#8C471E' || p === '#A65D2E' || bg === '#FFF8F0' || name.indexOf('bronze') !== -1 || name === 'brown';
+            if (brown) {
+              cfg = { presetName: 'Slate Neutral',
+                light:{ primary:'#1E293B', bg:'#F8FAFC', card:'#FFFFFF', border:'#E2E8F0', textPrimary:'#0F172A', textSecondary:'#334155', accent:'#475569', btn:'#1E293B', btnText:'#FFFFFF', headerBg:'#FFFFFF', sidebarBg:'#F8FAFC' },
+                dark:{ primary:'#94A3B8', bg:'#0B0F19', card:'#151D2C', border:'#1E293B', textPrimary:'#F8FAFC', textSecondary:'#CBD5E1', accent:'#94A3B8', btn:'#334155', headerBg:'#151D2C', sidebarBg:'#0B0F19' }
+              };
+              localStorage.setItem('rwash_theme_config', JSON.stringify(cfg));
+            }
+          } catch (e2) {}
           var L = cfg.light, D = cfg.dark, r = document.documentElement;
           var set = function (k, v) { if (v) r.style.setProperty(k, v); };
           set('--theme-p', L.primary); set('--theme-bg', L.bg); set('--theme-card', L.card);

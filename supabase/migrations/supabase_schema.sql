@@ -220,10 +220,7 @@ RETURNS TRIGGER AS $$
 DECLARE
     role_val TEXT := 'Customer';
 BEGIN
-    -- Check if it is the first user (make them Admin)
-    IF (SELECT count(*) FROM auth.users) = 1 THEN
-        role_val := 'Admin';
-    END IF;
+    -- [audit 2026-12-06] "first user becomes Admin" rule removed (dangerous on a fresh DB)
 
     -- 1. Create Profile
     INSERT INTO public.profiles (id, full_name, email, role)
@@ -294,56 +291,59 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- 11. CREATE SECURITY POLICIES FOR TABLES
 -- ====================================================================
 
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
+-- (public SELECT catalogue reads below are kept as-is; the sensitive ones are dropped by zzzz_security_hardening_final.sql)
+
 -- Profiles Policies
 CREATE POLICY "Allow public select on profiles" ON public.profiles FOR SELECT USING (true);
-CREATE POLICY "Allow full access to profiles" ON public.profiles FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Admins Policies
-CREATE POLICY "Allow full access to admins table" ON public.admins FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Customers Policies
 CREATE POLICY "Allow public select on customers" ON public.customers FOR SELECT USING (true);
-CREATE POLICY "Allow full access to customers" ON public.customers FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Vehicles Policies
 CREATE POLICY "Allow public view vehicles" ON public.vehicles FOR SELECT USING (true);
-CREATE POLICY "Allow full access to vehicles" ON public.vehicles FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Service Categories Policies
 CREATE POLICY "Allow public read access to service_categories" ON public.service_categories FOR SELECT USING (true);
-CREATE POLICY "Allow full access to service_categories" ON public.service_categories FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Services Policies
 CREATE POLICY "Allow public read access to services" ON public.services FOR SELECT USING (true);
-CREATE POLICY "Allow full access to services" ON public.services FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Bookings Policies
 CREATE POLICY "Allow public view bookings" ON public.bookings FOR SELECT USING (true);
-CREATE POLICY "Allow full access to bookings" ON public.bookings FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Reviews Policies
 CREATE POLICY "Allow public read access to reviews" ON public.reviews FOR SELECT USING (true);
-CREATE POLICY "Allow full access to reviews" ON public.reviews FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Banners Policies
 CREATE POLICY "Allow public read access to banners" ON public.banners FOR SELECT USING (true);
-CREATE POLICY "Allow full access to banners" ON public.banners FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Gallery Policies
 CREATE POLICY "Allow public read access to gallery" ON public.gallery FOR SELECT USING (true);
-CREATE POLICY "Allow full access to gallery" ON public.gallery FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Offers Policies
 CREATE POLICY "Allow public read access to offers" ON public.offers FOR SELECT USING (true);
-CREATE POLICY "Allow full access to offers" ON public.offers FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Notifications Policies
 CREATE POLICY "Allow public view notifications" ON public.notifications FOR SELECT USING (true);
-CREATE POLICY "Allow full access to notifications" ON public.notifications FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Settings Policies
 CREATE POLICY "Allow public read access to settings" ON public.settings FOR SELECT USING (true);
-CREATE POLICY "Allow full access to settings" ON public.settings FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- ====================================================================
 -- 12. STORAGE BUCKET CONFIGURATION & SECURITY POLICIES
@@ -402,7 +402,7 @@ ALTER TABLE public.campaigns ENABLE ROW LEVEL SECURITY;
 
 -- Campaign policies
 CREATE POLICY "Allow public read access to campaigns" ON public.campaigns FOR SELECT USING (true);
-CREATE POLICY "Allow full access to campaigns" ON public.campaigns FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Update triggers
 CREATE TRIGGER handle_campaigns_updated_at
@@ -429,7 +429,7 @@ ALTER TABLE public.campaign_logs ENABLE ROW LEVEL SECURITY;
 
 -- Campaign logs policies
 CREATE POLICY "Allow public read access to campaign logs" ON public.campaign_logs FOR SELECT USING (true);
-CREATE POLICY "Allow full access to campaign logs" ON public.campaign_logs FOR ALL USING (true) WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Update trigger
 CREATE TRIGGER handle_campaign_logs_updated_at

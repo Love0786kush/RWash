@@ -153,9 +153,9 @@ export const generateInvoiceHTML = (data: InvoiceData): string => {
             <td>${data.bookingDate} at ${data.bookingTime}</td>
             <td style="text-align: right; font-weight: 700;">₹${data.servicePrice.toLocaleString('en-IN')}</td>
           </tr>
-          ${data.couponCode ? `
+          ${data.discountAmount ? `
           <tr>
-            <td colspan="2" style="color: #059669; font-weight: 600;">Coupon Discount (${data.couponCode})</td>
+            <td colspan="2" style="color: #059669; font-weight: 600;">Total Savings ${data.couponCode ? `(incl. ${data.couponCode})` : ''}</td>
             <td style="text-align: right; color: #059669; font-weight: 700;">-₹${(data.discountAmount || 0).toLocaleString('en-IN')}</td>
           </tr>
           ` : ''}
@@ -320,7 +320,7 @@ export const generateBookingEmailHTML = (data: InvoiceData): string => {
                       </tr>
                       ${data.discountAmount ? `
                       <tr>
-                        <td style="padding: 6px 0; color: #10b981; font-size: 12px;">Coupon Saved (${data.couponCode}):</td>
+                        <td style="padding: 6px 0; color: #10b981; font-size: 12px;">Total Savings ${data.couponCode ? `(incl. ${data.couponCode})` : ''}:</td>
                         <td style="padding: 6px 0; color: #10b981; font-size: 12px; font-weight: 800;" align="right">-₹${data.discountAmount.toLocaleString('en-IN')}</td>
                       </tr>
                       ` : ''}

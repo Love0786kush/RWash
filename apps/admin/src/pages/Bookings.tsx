@@ -55,6 +55,13 @@ interface Booking {
   services: Service | null;
   coupon_code?: string | null;
   discount_amount?: number | null;
+  price_breakdown?: {
+    list_price?: number;
+    service_discount_amount?: number;
+    coupon_discount_amount?: number;
+    total_discount?: number;
+    total?: number;
+  } | null;
   address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -67,6 +74,13 @@ const STATUS_CHIP_COLORS: Record<Booking['status'], ChipColor> = {
   Completed: 'lime',
   Cancelled: 'rose',
 }
+
+const listPriceOf = (booking: Booking) =>
+  Number(booking.price_breakdown?.list_price ?? booking.services?.price ?? 0)
+const finalPriceOf = (booking: Booking) =>
+  Number(booking.price_breakdown?.total ?? Math.max(0, listPriceOf(booking) - Number(booking.discount_amount || 0)))
+const couponDiscountOf = (booking: Booking) =>
+  Number(booking.price_breakdown?.coupon_discount_amount ?? (booking.coupon_code ? booking.discount_amount || 0 : 0))
 
 export const Bookings: React.FC = () => {
   const [bookings, setBookings] = useState<Booking[]>([])
@@ -218,7 +232,7 @@ export const Bookings: React.FC = () => {
       try {
         const { data: bookingDetail } = await supabase
           .from('bookings')
-          .select('id, booking_date, booking_time, vehicle_type, customer_id, customers(name, email), services(name)')
+          .select('id, booking_date, booking_time, vehicle_type, customer_id, customers!bookings_customer_id_fk(name, email), services!bookings_service_id_fk(name)')
           .eq('id', id)
           .single()
 
@@ -598,25 +612,24 @@ export const Bookings: React.FC = () => {
                   </p>
                   <p className="text-text-secondary">
                     <span className="me-1 text-text-tertiary">Original Price:</span>
-                    {selectedBooking.services?.price ? `₹${parseFloat(selectedBooking.services.price.toString()).toFixed(2)}` : 'N/A'}
+                    ₹{listPriceOf(selectedBooking).toFixed(2)}
                   </p>
-                  {selectedBooking.coupon_code && (
-                    <>
-                      <p className="text-status-rose-text">
-                        <span className="me-1 text-text-tertiary">Coupon:</span>
-                        {selectedBooking.coupon_code} (-₹{parseFloat((selectedBooking.discount_amount || 0).toString()).toFixed(2)})
-                      </p>
-                      <p className="text-status-lime-text">
-                        <span className="me-1 text-text-tertiary">Final Price:</span>
-                        ₹{parseFloat((parseFloat((selectedBooking.services?.price || 0).toString()) - parseFloat((selectedBooking.discount_amount || 0).toString())).toString()).toFixed(2)}
-                      </p>
-                    </>
-                  )}
-                  {!selectedBooking.coupon_code && (
-                    <p className="text-body-medium text-text-primary">
-                      Price: {selectedBooking.services?.price ? `₹${parseFloat(selectedBooking.services.price.toString()).toFixed(2)}` : 'N/A'}
+                  {Number(selectedBooking.price_breakdown?.service_discount_amount || 0) > 0 && (
+                    <p className="text-status-lime-text">
+                      <span className="me-1 text-text-tertiary">Service Offer:</span>
+                      -₹{Number(selectedBooking.price_breakdown?.service_discount_amount).toFixed(2)}
                     </p>
                   )}
+                  {selectedBooking.coupon_code && (
+                    <p className="text-status-rose-text">
+                      <span className="me-1 text-text-tertiary">Coupon:</span>
+                      {selectedBooking.coupon_code} (-₹{couponDiscountOf(selectedBooking).toFixed(2)})
+                    </p>
+                  )}
+                  <p className={Number(selectedBooking.discount_amount || 0) > 0 ? 'text-status-lime-text' : 'text-body-medium text-text-primary'}>
+                    <span className="me-1 text-text-tertiary">Final Price:</span>
+                    ₹{finalPriceOf(selectedBooking).toFixed(2)}
+                  </p>
                 </div>
               </div>
 

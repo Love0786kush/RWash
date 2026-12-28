@@ -4,6 +4,59 @@ import { supabase } from '../lib/supabase'
 import type { User } from '@supabase/supabase-js'
 import { checkRegistration, registrationConflictMessage } from './registrationService'
 
+/**
+ * Supabase's SMS hook failures surface as `AuthRetryableFetchError` whose
+ * `message` is often just `"{}"`. Pull every field we can out of the error
+ * and turn it into something a person can act on.
+ */
+const describeOtpError = (error: any): string => {
+  const raw: string[] = []
+  const push = (value: unknown) => {
+    if (typeof value === 'string' && value.trim()) raw.push(value.trim())
+  }
+
+  push(error?.message)
+  push(error?.msg)
+  push(error?.error_description)
+  push(error?.error)
+  if (error?.context && typeof error.context === 'object') {
+    push((error.context as any).msg)
+    push((error.context as any).error_description)
+  }
+  if (error?.body && typeof error.body === 'object') {
+    push((error.body as any).msg)
+    push((error.body as any).message)
+    push((error.body as any).error_description)
+  }
+
+  const detail = raw.join(' ').trim()
+  const lower = detail.toLowerCase()
+  const status = typeof error?.status === 'number' ? error.status : undefined
+
+  if (lower.includes('sms provider') || lower.includes('did not accept')) {
+    return 'We could not send the SMS right now. Please try again in a minute.'
+  }
+  if (lower.includes('rate limit') || lower.includes('too many') || status === 429) {
+    return 'Too many OTP requests. Please wait a minute and try again.'
+  }
+  if (lower.includes('phone') && lower.includes('invalid')) {
+    return 'That phone number does not look valid. Please check it and try again.'
+  }
+  if (lower.includes('signups not allowed') || lower.includes('signup')) {
+    return 'Phone sign-in is currently disabled. Please use email to continue.'
+  }
+  // A 5xx from Auth means the SMS hook failed (the provider rejected the
+  // message). supabase-js drops the response body on 5xx, so the real reason
+  // never reaches us — say what actually happened instead of blaming the
+  // phone number.
+  if (status && status >= 500) {
+    return 'We could not send the SMS right now. Please try again in a minute.'
+  }
+  if (detail && detail !== '{}' && detail.length < 160) return detail
+
+  return 'We could not send the OTP. Please check your phone number and try again.'
+}
+
 export const authService = {
   // 1. Phone OTP (WhatsApp / SMS Login & Signup)
   async sendPhoneOtp(phone: string): Promise<{ error: string | null }> {
@@ -13,17 +66,16 @@ export const authService = {
         ? `+${clean}`
         : `+91${clean.slice(-10)}`
 
-      const check = await checkRegistration(undefined, formatted)
-      const conflict = registrationConflictMessage(check)
-      if (conflict) return { error: conflict }
-
+      // No dedupe check here: this is the sign-in path, so an already
+      // registered phone is exactly what we expect. Auth creates the user on
+      // the first OTP and verifies the code on every later one.
       const { error } = await supabase.auth.signInWithOtp({
         phone: formatted,
       })
-      if (error) return { error: error.message }
+      if (error) return { error: describeOtpError(error) }
       return { error: null }
     } catch (err: any) {
-      return { error: err?.message || 'Failed to send SMS verification code.' }
+      return { error: describeOtpError(err) }
     }
   },
 
@@ -190,45 +242,84 @@ export const authService = {
     }
   },
 
-  // 5. Defensively sync profile & customer to Supabase tables
+  // 5. Defensively sync profile & customer to Supabase tables.
+  //    FILL-ONLY: existing non-empty user-edited values are NEVER overwritten;
+  //    this runs on every session restore, so writes must be idempotent.
   async syncUserProfile(user: User, overrides?: { fullName?: string; phone?: string; avatarUrl?: string }) {
     if (!user) return
 
     const rawMeta = user.user_metadata || {}
-    const fullName = (
+    const metaName = (
       overrides?.fullName ||
       rawMeta.full_name ||
       rawMeta.name ||
       rawMeta.user_name ||
       (user.email ? user.email.split('@')[0] : '') ||
-      'Customer'
+      ''
     ).trim()
 
-    const avatarUrl = overrides?.avatarUrl || rawMeta.avatar_url || rawMeta.picture || null
-    const phone = (overrides?.phone || user.phone || rawMeta.phone || rawMeta.phone_number || '').trim() || null
+    const metaAvatar = overrides?.avatarUrl || rawMeta.avatar_url || rawMeta.picture || null
+    const metaPhone = (overrides?.phone || user.phone || rawMeta.phone || rawMeta.phone_number || '').trim() || null
     const email = (user.email || rawMeta.email || '').trim() || null
 
     try {
-      // 1. Upsert into public.profiles
-      await supabase.from('profiles').upsert({
-        id: user.id,
-        full_name: fullName,
-        email: email,
-        phone_number: phone,
-        avatar_url: avatarUrl,
-      }, { onConflict: 'id' })
+      // 1. profiles — only fill blanks on an existing row
+      const { data: existingProfile } = await supabase
+        .from('profiles')
+        .select('full_name, email, phone_number, avatar_url')
+        .eq('id', user.id)
+        .maybeSingle()
 
-      // 2. Upsert into public.customers
-      await supabase.from('customers').upsert({
-        user_id: user.id,
-        profile_id: user.id,
-        name: fullName || 'Customer',
-        email: email,
-        phone: phone,
-        avatar_url: avatarUrl,
-        status: 'Active',
-        first_login_source: 'website',
-      }, { onConflict: 'user_id' })
+      if (existingProfile) {
+        const patch: Record<string, unknown> = {}
+        if (!existingProfile.full_name && metaName) patch.full_name = metaName
+        if (!existingProfile.email && email) patch.email = email
+        if (!existingProfile.phone_number && metaPhone) patch.phone_number = metaPhone
+        if (!existingProfile.avatar_url && metaAvatar) patch.avatar_url = metaAvatar
+        if (Object.keys(patch).length > 0) {
+          await supabase.from('profiles').update(patch).eq('id', user.id)
+        }
+      } else {
+        await supabase.from('profiles').upsert({
+          id: user.id,
+          full_name: metaName || 'Customer',
+          email: email,
+          phone_number: metaPhone,
+          avatar_url: metaAvatar,
+        }, { onConflict: 'id' })
+      }
+
+      // 2. customers — same fill-only logic
+      const { data: existingCustomer } = await supabase
+        .from('customers')
+        .select('name, email, phone, avatar_url')
+        .or(`user_id.eq.${user.id},profile_id.eq.${user.id}`)
+        .maybeSingle()
+
+      if (existingCustomer) {
+        const patch: Record<string, unknown> = {}
+        if (!existingCustomer.name && metaName) patch.name = metaName
+        if (!existingCustomer.email && email) patch.email = email
+        if (!existingCustomer.phone && metaPhone) patch.phone = metaPhone
+        if (!existingCustomer.avatar_url && metaAvatar) patch.avatar_url = metaAvatar
+        if (Object.keys(patch).length > 0) {
+          await supabase
+            .from('customers')
+            .update(patch)
+            .or(`user_id.eq.${user.id},profile_id.eq.${user.id}`)
+        }
+      } else {
+        await supabase.from('customers').upsert({
+          user_id: user.id,
+          profile_id: user.id,
+          name: metaName || 'Customer',
+          email: email,
+          phone: metaPhone,
+          avatar_url: metaAvatar,
+          status: 'Active',
+          first_login_source: 'website',
+        }, { onConflict: 'user_id' })
+      }
     } catch (err) {
       console.warn('Silent sync error (handled):', err)
     }

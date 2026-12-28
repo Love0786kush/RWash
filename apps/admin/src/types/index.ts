@@ -54,6 +54,7 @@ export interface ServiceCategory {
   name: string
   description?: string | null
   icon?: string | null
+  image_url?: string | null
   color: string
   sort_order: number
   created_at: string
@@ -68,6 +69,9 @@ export interface Service {
   features: string[]
   price: number
   offer_price?: number | null
+  discount_percent?: number
+  discount_amount?: number
+  gallery_images?: string[]
   duration: number
   image_url?: string | null
   vehicle_types?: string[]
@@ -110,6 +114,14 @@ export interface Booking {
   base_amount: number
   discount_amount: number
   final_amount: number
+  price_breakdown?: {
+    list_price?: number
+    service_discount_percent?: number
+    service_discount_amount?: number
+    coupon_discount_amount?: number
+    total_discount?: number
+    total?: number
+  } | null
   payment_status: 'Unpaid' | 'Partial' | 'Paid' | 'Refunded'
   status: 'Pending' | 'Confirmed' | 'Accepted' | 'Assigned' | 'In Progress' | 'Completed' | 'Cancelled'
   cancelled_at?: string | null
@@ -291,6 +303,78 @@ export interface Settings {
   updated_at: string
 }
 
+/**
+ * Public subset of `settings`, exposed through the `public_settings` view so
+ * anon callers (login screen, marketing pages) can read the brand without
+ * touching the admin-only row.
+ */
+export interface PublicSettings {
+  id: number
+  business_name?: string | null
+  social_links?: Record<string, any> | null
+  phone_number?: string | null
+  whatsapp_support_number?: string | null
+  auto_new_user_discount_enabled?: boolean | null
+  auto_new_user_discount_amount?: number | null
+  email?: string | null
+  working_hours?: string | null
+  logo_url?: string | null
+  address?: string | null
+  updated_at?: string | null
+}
+
+export interface AdVideo {
+  id: string
+  title: string
+  video_url: string
+  poster_url?: string | null
+  provider: 'supabase' | 'cloudflare'
+  provider_id?: string | null
+  placement: string
+  is_active: boolean
+  sort_order: number
+  created_at: string
+  updated_at?: string
+}
+
+export interface Ad {
+  id: string
+  title: string
+  type: 'image' | 'video'
+  image_url?: string | null
+  video_url?: string | null
+  provider: 'supabase' | 'cloudflare'
+  link_url?: string | null
+  placement: 'popup' | 'home' | 'services' | 'banner'
+  is_active: boolean
+  sort_order: number
+  created_at: string
+  updated_at?: string
+}
+
+export interface ServiceArea {
+  id: string
+  name: string
+  center_lat: number
+  center_lng: number
+  radius_m: number
+  polygon?: { lat: number; lng: number }[] | null
+  is_active: boolean
+  created_at: string
+  updated_at?: string
+}
+
+export interface Logo {
+  id: string
+  name: string
+  image_url: string
+  kind: 'default' | 'festive' | 'gold'
+  is_active: boolean
+  sort_order: number
+  created_at: string
+  updated_at?: string
+}
+
 export interface AdminUiSettings {
   admin_id: string
   display_name: string
@@ -338,6 +422,12 @@ type TableDef<Row, Rels extends Relationship[] = []> = {
   Row: TableRow<Row>
   Insert: Partial<TableRow<Row>>
   Update: Partial<TableRow<Row>>
+  Relationships: Rels
+}
+
+/** Views are read-only: Supabase expects no Insert/Update shape for them. */
+type ViewDef<Row, Rels extends Relationship[] = []> = {
+  Row: TableRow<Row>
   Relationships: Rels
 }
 
@@ -403,8 +493,14 @@ export interface Database {
       settings: TableDef<Settings>
       admin_ui_settings: TableDef<AdminUiSettings>
       secure_settings: TableDef<SecureSetting>
+      ad_videos: TableDef<AdVideo>
+      ads: TableDef<Ad>
+      service_areas: TableDef<ServiceArea>
+      logos: TableDef<Logo>
     }
-    Views: Record<never, never>
+    Views: {
+      public_settings: ViewDef<PublicSettings>
+    }
     Functions: Record<never, never>
     Enums: Record<never, never>
     CompositeTypes: Record<never, never>

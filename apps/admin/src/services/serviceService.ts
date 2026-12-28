@@ -16,7 +16,7 @@ export const serviceService = {
     const { data, error } = await supabase
       .from('service_categories')
       .select('*')
-      .order('sort_order')
+      .order('name')
 
     if (error) throw error
     return (data as unknown as ServiceCategory[]) ?? []

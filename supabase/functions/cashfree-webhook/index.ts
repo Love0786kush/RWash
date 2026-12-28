@@ -1,11 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://localhost:5174', 'https://rwash.com', 'https://www.rwash.com', 'https://rwash.in', 'https://www.rwash.in']
-const allowed = (o: string | null) => {
-  if (!o) return true
-  const extra = (Deno.env.get('ALLOWED_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean)
-  return [...DEFAULT_ORIGINS, ...extra].includes(o)
-}
+import { isAllowedOrigin as allowed } from '../_shared/origins.ts'
 const headers = (o: string | null) => {
   const h: Record<string, string> = { Vary: 'Origin', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' }
   if (o && allowed(o)) h['Access-Control-Allow-Origin'] = o
@@ -92,11 +87,17 @@ Deno.serve(async (req: Request) => {
     if (!booking) return json({ received: true, unknown_order: true }, 200, h)
 
     if (paid) {
-      const charged = Number(event?.data?.order?.order_amount ?? event?.data?.payment?.payment_amount)
+      const chargedRaw = event?.data?.order?.order_amount ?? event?.data?.payment?.payment_amount
+      const charged = Number(chargedRaw)
       const expectedAmount = Number(booking.payment_amount)
-      const amountOk = !Number.isFinite(charged) || (
-        Number.isFinite(expectedAmount) && expectedAmount > 0 && Math.abs(charged - expectedAmount) <= 0.01
-      )
+      // M4: fail closed — a signed event without a usable amount must never
+      // skip the DB amount comparison or mark a booking paid.
+      if (chargedRaw === undefined || chargedRaw === null || chargedRaw === '' || !Number.isFinite(charged)) {
+        console.log('cashfree-webhook amount_missing order=' + orderId)
+        return json({ error: 'amount_missing' }, 400, h)
+      }
+      const amountOk = Number.isFinite(expectedAmount) && expectedAmount > 0 &&
+        Math.abs(charged - expectedAmount) <= 0.01
       if (!amountOk) {
         console.log('cashfree-webhook amount_mismatch order=' + orderId)
         return json({ received: true, amount_mismatch: true }, 200, h)

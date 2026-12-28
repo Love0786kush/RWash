@@ -1,10 +1,21 @@
+// Account profile — personal details and password.
+//
+// Two panels, one shared kit, no icons in buttons. The photo uploader keeps
+// the no-base64-fallback rule: a storage failure surfaces as an error.
+
 import React, { useEffect, useState } from 'react'
-import { User, Mail, Phone, MapPin, Building, Lock, Upload, Sparkles } from 'lucide-react'
 import { useClientAuth } from '../context/ClientAuthContext'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
 import { Spinner } from '../components/Spinner'
 import { compressImageWithStats } from '../utils/imageCompressor'
+import { Button, LoadingCircle } from '../components/ui/button'
+import { Card } from '../components/ui/card'
+import { Input, Label } from '../components/ui/input'
+import { Reveal } from '../components/Motion'
+
+const PANEL_TITLE =
+  'text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--theme-text2,#334155)]'
 
 export const ClientProfile: React.FC = () => {
   const { user, customer, refreshProfile } = useClientAuth()
@@ -63,9 +74,9 @@ export const ClientProfile: React.FC = () => {
 
         const { error: uploadError } = await supabase.storage
           .from('rwash-images')
-          .upload(fileName, compressed, { 
+          .upload(fileName, compressed, {
             contentType: compressed.type,
-            upsert: false 
+            upsert: false
           })
 
         if (!uploadError) {
@@ -78,14 +89,11 @@ export const ClientProfile: React.FC = () => {
         console.warn('Storage bucket upload notice:', storageErr)
       }
 
-      // Attempt 2: Fallback to Base64 Data URL if storage bucket is missing
+      // A base64 data-URL fallback would bloat the profile row and break the
+      // column limits — surface the upload failure instead of silently storing
+      // an unusable value.
       if (!publicUrl) {
-        publicUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(reader.result as string)
-          reader.onerror = (err) => reject(err)
-          reader.readAsDataURL(compressed)
-        })
+        throw new Error('Photo storage is unavailable. Please try again later.')
       }
 
       if (publicUrl) {
@@ -160,7 +168,9 @@ export const ClientProfile: React.FC = () => {
       if (profileError) throw profileError
 
       if (customer) {
-        await supabase
+        // The customers update must not fail silently — a partial save must
+        // not be reported as a success.
+        const { error: customerError } = await supabase
           .from('customers')
           .update({
             name: name.trim(),
@@ -169,6 +179,8 @@ export const ClientProfile: React.FC = () => {
             city: city.trim()
           })
           .eq('id', customer.id)
+
+        if (customerError) throw customerError
       }
 
       await refreshProfile()
@@ -212,213 +224,182 @@ export const ClientProfile: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 animate-fade-in text-left">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">Account Profile Settings</h1>
-        <p className="text-slate-600 dark:text-slate-400 text-xs mt-0.5 font-medium">Update your client information and account password.</p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Photo Avatar Card */}
-        <div className="md:col-span-1 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col items-center justify-center text-center">
-          <div className="relative group">
-            <div className="w-28 h-28 rounded-full overflow-hidden border-2 border-primary-500 bg-slate-100 dark:bg-slate-800 flex items-center justify-center shadow-md">
-              {imageUrl ? (
-                <img src={imageUrl} alt="Profile" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-3xl font-black text-slate-700 dark:text-slate-200">
-                  {name.substring(0, 2).toUpperCase() || 'CU'}
-                </span>
-              )}
-              {uploading && (
-                <div className="absolute inset-0 bg-black/50 flex items-center justify-center rounded-full">
-                  <Spinner size="small" color="white" />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <label className="mt-4 flex items-center justify-center gap-1.5 px-3.5 py-2 border border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
-            <Upload className="h-3.5 w-3.5" />
-            <span>Upload Photo</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={handlePhotoUpload}
-              className="hidden"
-              disabled={uploading}
-            />
-          </label>
-
-          {imageUrl && (
-            <button
-              onClick={handleDeletePhoto}
-              className="text-[10px] text-rose-500 hover:underline mt-2.5 font-bold cursor-pointer"
-              disabled={uploading}
-            >
-              Remove Photo
-            </button>
-          )}
+    <div className="space-y-6 text-left">
+      <Reveal>
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[var(--theme-text,#0F172A)]">
+            Account Profile
+          </h1>
+          <p className="mt-0.5 text-xs font-medium text-[var(--theme-text2,#334155)]">
+            Update your client information and account password.
+          </p>
         </div>
+      </Reveal>
 
-        {/* Profile Form */}
-        <div className="md:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-6">
-          <h3 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest pb-2 border-b border-slate-100 dark:border-slate-800">
-            Personal Details
-          </h3>
-
-          <form onSubmit={handleProfileSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                  Full Name *
-                </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                    <User className="h-4 w-4" />
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        {/* Photo card */}
+        <Reveal as="article">
+          <Card className="elev-sm flex h-full flex-col items-center justify-center p-6 text-center">
+            <div className="relative">
+              <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--theme-p,#1E293B)] bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_8%,transparent)]">
+                {imageUrl ? (
+                  <img src={imageUrl} alt="Profile" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="text-3xl font-black text-[var(--theme-text,#0F172A)]">
+                    {name.substring(0, 2).toUpperCase() || 'CU'}
                   </span>
-                  <input
+                )}
+                {uploading && (
+                  <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50">
+                    <Spinner size="small" color="white" />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <label className="mt-4 flex cursor-pointer items-center justify-center rounded-xl border border-[var(--theme-border,#E2E8F0)] px-3.5 py-2 text-xs font-bold text-[var(--theme-text,#0F172A)] transition-colors duration-200 hover:bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_8%,transparent)]">
+              {uploading ? <LoadingCircle className="h-3.5 w-3.5" /> : <span>Upload Photo</span>}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handlePhotoUpload}
+                className="hidden"
+                disabled={uploading}
+              />
+            </label>
+
+            {imageUrl && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-2 text-rose-600"
+                onClick={handleDeletePhoto}
+                disabled={uploading}
+              >
+                Remove Photo
+              </Button>
+            )}
+          </Card>
+        </Reveal>
+
+        {/* Personal details */}
+        <Reveal as="article" delay={0.06}>
+          <Card className="elev-sm space-y-6 p-6 md:col-span-2">
+            <h3 className={PANEL_TITLE + ' border-b border-[var(--theme-border,#E2E8F0)] pb-2'}>
+              Personal Details
+            </h3>
+
+            <form onSubmit={handleProfileSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <Label htmlFor="profile-name">Full Name *</Label>
+                  <Input
+                    id="profile-name"
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                  Contact Mobile *
-                </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                    <Phone className="h-4 w-4" />
-                  </span>
-                  <input
+                <div>
+                  <Label htmlFor="profile-phone">Contact Mobile *</Label>
+                  <Input
+                    id="profile-phone"
                     type="tel"
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. +1 (555) 019-2834"
-                    className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
+                    placeholder="e.g. 98765 43210"
                   />
                 </div>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Email Address (Read-only)
-              </label>
-              <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                  <Mail className="h-4 w-4" />
-                </span>
-                <input
+              <div>
+                <Label htmlFor="profile-email">Email Address (Read-only)</Label>
+                <Input
+                  id="profile-email"
                   type="email"
                   disabled
                   value={user?.email || ''}
-                  className="w-full pl-9 pr-4 py-2.5 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-500 dark:text-slate-400 text-xs cursor-not-allowed font-semibold"
+                  className="cursor-not-allowed opacity-60"
                 />
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                  Residential Address
-                </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                    <MapPin className="h-4 w-4" />
-                  </span>
-                  <input
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <Label htmlFor="profile-address">Residential Address</Label>
+                  <Input
+                    id="profile-address"
                     type="text"
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="e.g. 742 Evergreen Terrace"
-                    className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                  City
-                </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                    <Building className="h-4 w-4" />
-                  </span>
-                  <input
+                <div>
+                  <Label htmlFor="profile-city">City</Label>
+                  <Input
+                    id="profile-city"
                     type="text"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="e.g. Los Angeles"
-                    className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
+                    placeholder="e.g. Gurugram"
                   />
                 </div>
               </div>
-            </div>
 
-            <div className="flex justify-end pt-2">
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="px-6 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition-all shadow-md shadow-primary-600/10 cursor-pointer"
-              >
-                {savingProfile ? 'Saving...' : 'Save Profile Changes'}
-              </button>
-            </div>
-          </form>
-        </div>
+              <div className="flex justify-end pt-2">
+                <Button type="submit" isLoading={savingProfile}>
+                  Save Profile Changes
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </Reveal>
 
-        {/* Change Password Card */}
-        <div className="md:col-span-3 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-          <h3 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center gap-1.5">
-            <Lock className="h-4 w-4 text-slate-400" />
-            <span>Security & Password</span>
-          </h3>
+        {/* Password */}
+        <Reveal as="article" delay={0.12}>
+          <Card className="elev-sm space-y-4 p-6 md:col-span-3">
+            <h3 className={PANEL_TITLE + ' border-b border-[var(--theme-border,#E2E8F0)] pb-2'}>
+              Security & Password
+            </h3>
 
-          <form onSubmit={handleChangePassword} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-            <div>
-              <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                New Password
-              </label>
-              <input
-                type="password"
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 6 characters..."
-                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Confirm New Password
-              </label>
-              <input
-                type="password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Repeat new password..."
-                className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all text-xs font-semibold"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={changingPassword}
-              className="py-2.5 bg-slate-900 hover:bg-slate-950 dark:bg-slate-800 dark:hover:bg-slate-700 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-md"
+            <form
+              onSubmit={handleChangePassword}
+              className="grid grid-cols-1 items-end gap-4 md:grid-cols-3"
             >
-              {changingPassword ? 'Updating Password...' : 'Update Password'}
-            </button>
-          </form>
-        </div>
+              <div>
+                <Label htmlFor="new-password">New Password</Label>
+                <Input
+                  id="new-password"
+                  type="password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="At least 6 characters..."
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="confirm-password">Confirm New Password</Label>
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Repeat new password..."
+                />
+              </div>
+
+              <Button type="submit" isLoading={changingPassword} className="w-full">
+                Update Password
+              </Button>
+            </form>
+          </Card>
+        </Reveal>
       </div>
     </div>
   )

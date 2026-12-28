@@ -21,8 +21,15 @@ export function Turnstile({ siteKey, onToken, theme = 'light' }: Props) {
   const ref = useRef<HTMLDivElement | null>(null)
   const widgetId = useRef<string | undefined>(undefined)
 
+  // Keep the latest callback in a ref so the widget is rendered once per
+  // site key and never re-mounted just because the parent re-rendered.
+  const onTokenRef = useRef(onToken)
   useEffect(() => {
-    onToken(null)
+    onTokenRef.current = onToken
+  })
+
+  useEffect(() => {
+    onTokenRef.current(null)
     if (!siteKey || !ref.current) return
 
     let cancelled = false
@@ -31,8 +38,8 @@ export function Turnstile({ siteKey, onToken, theme = 'light' }: Props) {
       ref.current.innerHTML = ''
       widgetId.current = window.turnstile.render(ref.current, {
         sitekey: siteKey,
-        callback: (token) => onToken(token),
-        'expired-callback': () => onToken(null),
+        callback: (token) => onTokenRef.current(token),
+        'expired-callback': () => onTokenRef.current(null),
         theme,
       })
     }
@@ -57,5 +64,5 @@ export function Turnstile({ siteKey, onToken, theme = 'light' }: Props) {
   }, [siteKey, theme])
 
   if (!siteKey) return null
-  return <div ref={ref} className="min-h-[64px]" data-sitekey={siteKey} />
+  return <div ref={ref} className="min-h-16" data-sitekey={siteKey} />
 }

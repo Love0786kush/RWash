@@ -1,28 +1,20 @@
-// apps/client/src/pages/ResetPassword.tsx
-// Production-grade Password Recovery & Reset Flow
+// Password recovery — request a reset link, then set a new password.
+//
+// Two modes, one card, one motion language (matching the login screen).
+
 import React, { useState, useEffect } from 'react'
-import { useNavigate, useLocation, Link } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import { useClientAuth } from '../context/ClientAuthContext'
 import { useToast } from '../context/ToastContext'
-import {
-  Lock,
-  Car,
-  CheckCircle2,
-  AlertTriangle,
-  Mail,
-  ArrowRight,
-  Eye,
-  EyeOff,
-  ChevronLeft,
-  RotateCcw,
-  ShieldCheck,
-} from 'lucide-react'
-import { supabase } from '../supabaseClient'
+import { AlertTriangle, CheckCircle2, Eye, EyeOff } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { Button } from '../components/ui/button'
+import { Input, Label } from '../components/ui/input'
 
 export const ResetPassword: React.FC = () => {
   const navigate = useNavigate()
-  const location = useLocation()
-  const { resetPasswordForEmail, updateUserPassword, user } = useClientAuth()
+  const { resetPasswordForEmail, updateUserPassword } = useClientAuth()
   const { showToast } = useToast()
 
   // Detect if user reached via recovery email link (hash or query contains access_token / type=recovery)
@@ -128,221 +120,216 @@ export const ResetPassword: React.FC = () => {
     }
   }
 
-  const inputClass =
-    'w-full pl-10 pr-4 py-3 rounded-xl bg-white dark:bg-[#180b04] border border-[#E6CBB2] dark:border-[#42220f] text-[#3D1E0B] dark:text-white text-sm placeholder-[#B8977D] dark:placeholder-[#7A5635] focus:outline-none focus:border-[#8C471E] focus:ring-2 focus:ring-[#8C471E]/15 transition-all'
-
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#FFF8F0] dark:bg-[#0c0502] font-sans p-4 sm:p-6 transition-colors duration-300">
+    <div className="flex min-h-screen w-full items-center justify-center bg-[var(--theme-bg,#F8FAFC)] p-4 font-sans transition-colors duration-300 sm:p-6">
       <div className="w-full max-w-[440px]">
-
-        {/* Brand Header */}
-        <div className="flex flex-col items-center mb-6">
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="w-11 h-11 rounded-2xl bg-[#8C471E] flex items-center justify-center overflow-hidden shadow-sm">
-              <Car className="h-5.5 w-5.5 text-white" />
-            </div>
-            <span className="text-xl font-black text-[#3D1E0B] dark:text-white tracking-tight">
+        {/* Brand header */}
+        <div className="mb-6 flex flex-col items-center">
+          <Link to="/" className="group flex items-center gap-2.5">
+            <span
+              className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-2xl shadow-sm transition-transform duration-300 group-hover:-rotate-6"
+              style={{ backgroundColor: 'var(--theme-btn, #1E293B)' }}
+            >
+              <span className="text-lg font-black text-white">R</span>
+            </span>
+            <span className="text-xl font-black tracking-tight text-[var(--theme-text,#0F172A)]">
               RWash
             </span>
           </Link>
         </div>
 
-        {/* Main Card */}
-        <div className="bg-white dark:bg-[#140803] rounded-3xl border border-[#E6CBB2]/80 dark:border-[#42220f]/80 shadow-md p-6 sm:p-8">
-
-          {/* Error Notice */}
+        {/* Card */}
+        <div className="rounded-3xl border border-[var(--theme-border,#E2E8F0)] bg-[var(--theme-card,#fff)] p-6 elev-md sm:p-8">
           {errorMsg && (
-            <div className="mb-5 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-xs flex items-start gap-2.5">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span className="font-medium">{errorMsg}</span>
             </div>
           )}
 
-          {/* ═════════════════════════════════════════════════════════════════
-              MODE 1: REQUEST PASSWORD RESET EMAIL LINK
-          ═════════════════════════════════════════════════════════════════ */}
-          {mode === 'request' && (
-            <div className="space-y-5">
-              <div>
-                <button
-                  type="button"
-                  onClick={() => navigate('/login')}
-                  className="inline-flex items-center gap-1 text-xs text-[#8C471E] dark:text-[#E69D62] font-semibold mb-2.5 hover:underline cursor-pointer"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" /> Back to sign in
-                </button>
-                <h1 className="text-xl font-bold text-[#3D1E0B] dark:text-white tracking-tight">
-                  Forgot Password?
-                </h1>
-                <p className="text-xs text-[#7A5635] dark:text-[#B8977D] mt-1">
-                  Enter your registered email address and we'll send a secure reset link.
-                </p>
-              </div>
-
-              {requestSent ? (
-                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="h-6 w-6" />
-                  </div>
-                  <h3 className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
-                    Reset Link Dispatched!
-                  </h3>
-                  <p className="text-xs text-emerald-700 dark:text-emerald-300 leading-relaxed">
-                    We sent a password reset email to <b>{email}</b>. Click the link in your email to choose a new password.
-                  </p>
-                  <div className="pt-2">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={mode}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-5"
+            >
+              {/* ── REQUEST A RESET LINK ── */}
+              {mode === 'request' && (
+                <>
+                  <div>
                     <button
                       type="button"
-                      disabled={resendIn > 0 || submitting}
-                      onClick={handleRequestReset}
-                      className="text-xs font-semibold text-[#8C471E] dark:text-[#E69D62] hover:underline disabled:opacity-40 flex items-center justify-center gap-1.5 mx-auto"
+                      onClick={() => navigate('/login')}
+                      className="mb-2.5 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[var(--theme-p,#1E293B)] transition-opacity hover:opacity-70"
                     >
-                      <RotateCcw className={`h-3 w-3 ${submitting ? 'animate-spin' : ''}`} />
-                      {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend Email Link'}
+                      Back to sign in
                     </button>
+                    <h1 className="text-xl font-bold tracking-tight text-[var(--theme-text,#0F172A)]">
+                      Forgot password?
+                    </h1>
+                    <p className="mt-1 text-xs text-[var(--theme-text2,#334155)]">
+                      Enter your registered email address and we'll send a secure reset link.
+                    </p>
                   </div>
-                </div>
-              ) : (
-                <form onSubmit={handleRequestReset} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#5A3A1E] dark:text-[#D4B896] mb-1">
-                      Email Address
-                    </label>
-                    <div className="relative">
-                      <Mail className="h-4 w-4 text-[#B8977D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="email"
-                        required
-                        autoFocus
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@email.com"
-                        className={inputClass}
-                      />
+
+                  {requestSent ? (
+                    <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+                      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                        <CheckCircle2 className="h-6 w-6" />
+                      </span>
+                      <h3 className="text-sm font-bold text-emerald-900">Reset link dispatched</h3>
+                      <p className="text-xs leading-relaxed text-emerald-700">
+                        We sent a password reset email to <b>{email}</b>. Click the link in your
+                        email to choose a new password.
+                      </p>
+                      <div className="pt-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={resendIn > 0}
+                          onClick={handleRequestReset}
+                          isLoading={submitting}
+                        >
+                          {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend Email Link'}
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <form onSubmit={handleRequestReset} className="space-y-4">
+                      <div>
+                        <Label htmlFor="reset-email">Email Address</Label>
+                        <Input
+                          id="reset-email"
+                          type="email"
+                          required
+                          autoFocus
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="you@email.com"
+                        />
+                      </div>
 
-                  <button
-                    type="submit"
-                    disabled={submitting || !email}
-                    className="w-full py-3.5 rounded-xl bg-[#8C471E] hover:bg-[#703512] text-white font-bold text-sm transition-all shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <span>{submitting ? 'Sending Reset Link...' : 'Send Reset Link'}</span>
-                    {!submitting && <ArrowRight className="h-4 w-4" />}
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
-
-          {/* ═════════════════════════════════════════════════════════════════
-              MODE 2: SET NEW PASSWORD & CONFIRM PASSWORD
-          ═════════════════════════════════════════════════════════════════ */}
-          {mode === 'update' && (
-            <div className="space-y-5">
-              <div>
-                <h1 className="text-xl font-bold text-[#3D1E0B] dark:text-white tracking-tight">
-                  Set New Password
-                </h1>
-                <p className="text-xs text-[#7A5635] dark:text-[#B8977D] mt-1">
-                  Choose a secure password for your RWash account.
-                </p>
-              </div>
-
-              {updateSuccess ? (
-                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="h-6 w-6" />
-                  </div>
-                  <h3 className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
-                    Password Successfully Updated!
-                  </h3>
-                  <p className="text-xs text-emerald-700 dark:text-emerald-300">
-                    Redirecting you to login with your new password...
-                  </p>
-                  <button
-                    onClick={() => navigate('/login', { replace: true })}
-                    className="w-full py-3 rounded-xl bg-[#8C471E] text-white text-xs font-bold shadow-sm"
-                  >
-                    Go to Login Now
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleUpdatePassword} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#5A3A1E] dark:text-[#D4B896] mb-1">
-                      New Password (min 6 characters) *
-                    </label>
-                    <div className="relative">
-                      <Lock className="h-4 w-4 text-[#B8977D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type={showNewPassword ? 'text' : 'password'}
-                        required
-                        autoFocus
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className={inputClass + ' pr-10'}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowNewPassword(!showNewPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#B8977D] hover:text-[#8C471E]"
-                        tabIndex={-1}
+                      <Button
+                        type="submit"
+                        size="lg"
+                        className="w-full"
+                        isLoading={submitting}
+                        disabled={!email}
                       >
-                        {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-[#5A3A1E] dark:text-[#D4B896] mb-1">
-                      Confirm New Password *
-                    </label>
-                    <div className="relative">
-                      <Lock className="h-4 w-4 text-[#B8977D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        required
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className={inputClass + ' pr-10'}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#B8977D] hover:text-[#8C471E]"
-                        tabIndex={-1}
-                      >
-                        {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    {confirmPassword && newPassword !== confirmPassword && (
-                      <p className="text-[11px] text-red-500 mt-1">Passwords do not match.</p>
-                    )}
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={submitting || newPassword.length < 6 || newPassword !== confirmPassword}
-                    className="w-full py-3.5 rounded-xl bg-[#8C471E] hover:bg-[#703512] text-white font-bold text-sm transition-all shadow-sm cursor-pointer flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <span>{submitting ? 'Saving Password...' : 'Save New Password'}</span>
-                    {!submitting && <ArrowRight className="h-4 w-4" />}
-                  </button>
-                </form>
+                        Send Reset Link
+                      </Button>
+                    </form>
+                  )}
+                </>
               )}
-            </div>
-          )}
 
+              {/* ── SET A NEW PASSWORD ── */}
+              {mode === 'update' && (
+                <>
+                  <div>
+                    <h1 className="text-xl font-bold tracking-tight text-[var(--theme-text,#0F172A)]">
+                      Set new password
+                    </h1>
+                    <p className="mt-1 text-xs text-[var(--theme-text2,#334155)]">
+                      Choose a secure password for your RWash account.
+                    </p>
+                  </div>
+
+                  {updateSuccess ? (
+                    <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+                      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                        <CheckCircle2 className="h-6 w-6" />
+                      </span>
+                      <h3 className="text-sm font-bold text-emerald-900">
+                        Password successfully updated
+                      </h3>
+                      <p className="text-xs text-emerald-700">
+                        Redirecting you to login with your new password...
+                      </p>
+                      <Button
+                        onClick={() => navigate('/login', { replace: true })}
+                        className="w-full"
+                      >
+                        Go to Login Now
+                      </Button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleUpdatePassword} className="space-y-4">
+                      <div>
+                        <Label htmlFor="new-password">New Password (min 6 characters) *</Label>
+                        <div className="relative">
+                          <Input
+                            id="new-password"
+                            type={showNewPassword ? 'text' : 'password'}
+                            required
+                            autoFocus
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className="pr-10"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewPassword(!showNewPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--theme-text2,#334155)] transition-colors duration-200 hover:text-[var(--theme-p,#1E293B)]"
+                            tabIndex={-1}
+                            aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                          >
+                            {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label htmlFor="confirm-password">Confirm New Password *</Label>
+                        <div className="relative">
+                          <Input
+                            id="confirm-password"
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            required
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className="pr-10"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--theme-text2,#334155)] transition-colors duration-200 hover:text-[var(--theme-p,#1E293B)]"
+                            tabIndex={-1}
+                            aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                          >
+                            {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                        {confirmPassword && newPassword !== confirmPassword && (
+                          <p className="mt-1 text-[11px] text-rose-600">Passwords do not match.</p>
+                        )}
+                      </div>
+
+                      <Button
+                        type="submit"
+                        size="lg"
+                        className="w-full"
+                        isLoading={submitting}
+                        disabled={newPassword.length < 6 || newPassword !== confirmPassword}
+                      >
+                        Save New Password
+                      </Button>
+                    </form>
+                  )}
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
 
-        <div className="text-center mt-5 text-[11px] text-[#B8977D] flex items-center justify-center gap-1.5">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-          <span>Secured with End-to-End Supabase Authentication</span>
-        </div>
-
+        <p className="mt-5 text-center text-[11px] text-[var(--theme-text2,#334155)]">
+          Secured with end-to-end Supabase authentication.
+        </p>
       </div>
     </div>
   )

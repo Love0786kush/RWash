@@ -1,25 +1,32 @@
 import React, { useState, useEffect } from 'react'
-import { RiAddLine, RiDeleteBin6Line, RiPencilLine, RiPriceTag3Line } from '@remixicon/react'
+import { RiAddLine, RiCloseLine, RiDeleteBin6Line, RiPencilLine, RiPriceTag3Line } from '@remixicon/react'
 import { Button } from '@/components/base/buttons/button'
 import { IconButton } from '@/components/base/buttons/icon-button'
 import { Input } from '@/components/base/input/input'
 import { Textarea } from '@/components/base/textarea/textarea'
+import { FileUpload } from '@/components/base/file-upload/file-upload'
+import { ProgressBar } from '@/components/base/progress/progress'
 import { cx } from '@/utils/cx'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../context/ToastContext'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Spinner, SkeletonLoader } from '../components/Spinner'
+import { compressImageWithStats } from '../utils/imageCompressor'
+import { removeStorageImage, storagePathFromUrl } from '../utils/storage'
 
 interface Category {
   id: string;
   name: string;
   description: string | null;
   color: string | null;
+  image_url: string | null;
   created_at: string;
 }
 
 const DEFAULT_COLOR = '#6366f1'
+const UPLOAD_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'] as const
+const BUCKET = 'rwash-images'
 
 export const Categories: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([])
@@ -29,11 +36,14 @@ export const Categories: React.FC = () => {
   const [currentCategory, setCurrentCategory] = useState<Category | null>(null)
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [uploadingFile, setUploadingFile] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null)
 
   // Form states
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [color, setColor] = useState(DEFAULT_COLOR)
+  const [imageUrl, setImageUrl] = useState('')
 
   const { showToast } = useToast()
 
@@ -73,6 +83,8 @@ export const Categories: React.FC = () => {
     setName('')
     setDescription('')
     setColor(DEFAULT_COLOR)
+    setImageUrl('')
+    setUploadProgress(null)
     setIsFormOpen(true)
   }
 
@@ -81,7 +93,82 @@ export const Categories: React.FC = () => {
     setName(cat.name)
     setDescription(cat.description || '')
     setColor(cat.color || DEFAULT_COLOR)
+    setImageUrl(cat.image_url || '')
+    setUploadProgress(null)
     setIsFormOpen(true)
+  }
+
+  /** Discard a newly uploaded file that never got saved with the category. */
+  const closeFormModal = () => {
+    if (imageUrl && imageUrl !== (currentCategory?.image_url || '')) {
+      removeStorageImage(imageUrl).catch(() => { /* orphan cleanup is best effort */ })
+    }
+    setIsFormOpen(false)
+  }
+
+  const handleFileUpload = async (file: File) => {
+    if (!file) return
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+    if (!allowedTypes.includes(file.type)) {
+      showToast('Unsupported format! Please upload JPG, PNG or WEBP.', 'warning')
+      return
+    }
+
+    setUploadingFile(true)
+    setUploadProgress(20)
+
+    try {
+      const result = await compressImageWithStats(file, { maxWidth: 1200, maxHeight: 1200, maxSizeMB: 0.85 })
+      const compressed = result.file
+      setUploadProgress(60)
+
+      const fileExt = compressed.name.split('.').pop() || 'webp'
+      const filePath = `categories/cat_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`
+
+      const { error: uploadError } = await supabase.storage
+        .from(BUCKET)
+        .upload(filePath, compressed, {
+          contentType: compressed.type,
+          cacheControl: '3600',
+          upsert: false,
+        })
+      if (uploadError) throw uploadError
+
+      const { data } = supabase.storage.from(BUCKET).getPublicUrl(filePath)
+      if (!data?.publicUrl) throw new Error('Could not resolve the public image URL.')
+
+      // A second upload before saving would otherwise orphan the first file.
+      const previous = imageUrl
+      setImageUrl(data.publicUrl)
+      if (previous && previous !== (currentCategory?.image_url || '')) {
+        removeStorageImage(previous).catch(() => { /* best-effort cleanup */ })
+      }
+      setUploadProgress(100)
+      showToast(
+        `Image ready! Compressed: ${result.originalFormatted} ➔ ${result.compressedFormatted} (${result.savingsPercent}% saved)`,
+        'success',
+      )
+    } catch (err: any) {
+      setUploadProgress(null)
+      showToast('Image upload failed: ' + err.message, 'error')
+    } finally {
+      setUploadingFile(false)
+    }
+  }
+
+  const removeImage = async () => {
+    const url = imageUrl
+    setImageUrl('')
+    setUploadProgress(null)
+    // Only delete files that live in our bucket; external URLs are just detached.
+    if (storagePathFromUrl(url)) {
+      try {
+        await removeStorageImage(url)
+      } catch (err: any) {
+        showToast('Could not delete the stored image: ' + err.message, 'warning')
+      }
+    }
   }
 
   const handleFormSubmit = async (e: React.FormEvent) => {
@@ -95,6 +182,7 @@ export const Categories: React.FC = () => {
       name: name.trim(),
       description: description.trim() || null,
       color,
+      image_url: imageUrl || null,
     }
     try {
       if (currentCategory) {
@@ -103,6 +191,11 @@ export const Categories: React.FC = () => {
           .update(payload)
           .eq('id', currentCategory.id)
         if (error) throw error
+        // The old cover (if it was replaced or cleared) is no longer referenced.
+        const previous = currentCategory.image_url || ''
+        if (previous && previous !== (imageUrl || '')) {
+          removeStorageImage(previous).catch(() => { /* best-effort cleanup */ })
+        }
         showToast('Category updated successfully', 'success')
       } else {
         const { error } = await supabase
@@ -114,6 +207,11 @@ export const Categories: React.FC = () => {
       setIsFormOpen(false)
       fetchCategories()
     } catch (err: any) {
+      // Never leave an uploaded file behind when the row could not be saved.
+      if (imageUrl && imageUrl !== (currentCategory?.image_url || '')) {
+        removeStorageImage(imageUrl).catch(() => { /* best-effort cleanup */ })
+        setImageUrl(currentCategory?.image_url || '')
+      }
       showToast('Error saving category: ' + err.message, 'error')
     } finally {
       setSubmitting(false)
@@ -135,6 +233,8 @@ export const Categories: React.FC = () => {
         .eq('id', categoryToDelete.id)
       if (error) throw error
       showToast('Category deleted!', 'success')
+      // Drop the orphaned cover image from storage as well.
+      removeStorageImage(categoryToDelete.image_url).catch(() => { /* best-effort cleanup */ })
       setIsConfirmOpen(false)
       setCategoryToDelete(null)
       fetchCategories()
@@ -183,13 +283,21 @@ export const Categories: React.FC = () => {
               key={cat.id}
               className="flex items-start gap-4 rounded-3xl border border-border-button-default bg-background-primary-default p-5 shadow-xs transition-shadow hover:shadow-md"
             >
-              {/* Color dot */}
-              <div
-                className="flex size-11 shrink-0 items-center justify-center rounded-2lg shadow-xs"
-                style={{ backgroundColor: `${cat.color || DEFAULT_COLOR}22`, border: `2px solid ${cat.color || DEFAULT_COLOR}33` }}
-              >
-                <RiPriceTag3Line className="size-5" style={{ color: cat.color || DEFAULT_COLOR }} aria-hidden />
-              </div>
+              {/* Cover image, or the category colour as a fallback */}
+              {cat.image_url ? (
+                <img
+                  src={cat.image_url}
+                  alt=""
+                  className="size-11 shrink-0 rounded-2lg border border-border-button-default object-cover"
+                />
+              ) : (
+                <div
+                  className="flex size-11 shrink-0 items-center justify-center rounded-2lg shadow-xs"
+                  style={{ backgroundColor: `${cat.color || DEFAULT_COLOR}22`, border: `2px solid ${cat.color || DEFAULT_COLOR}33` }}
+                >
+                  <RiPriceTag3Line className="size-5" style={{ color: cat.color || DEFAULT_COLOR }} aria-hidden />
+                </div>
+              )}
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -230,7 +338,7 @@ export const Categories: React.FC = () => {
       {/* Add/Edit Modal */}
       <Modal
         isOpen={isFormOpen}
-        onClose={() => setIsFormOpen(false)}
+        onClose={closeFormModal}
         title={currentCategory ? 'Edit Category' : 'Add New Category'}
       >
         <form onSubmit={handleFormSubmit} className="flex flex-col gap-5">
@@ -295,9 +403,48 @@ export const Categories: React.FC = () => {
             </div>
           </div>
 
+          {/* Cover image */}
+          <div className="flex flex-col gap-3">
+            <p className="text-body-medium text-text-primary">Cover Image (JPEG, PNG, WEBP)</p>
+            <FileUpload
+              allowedExtensions={UPLOAD_EXTENSIONS}
+              maxBytes={50 * 1024 * 1024}
+              onUploadComplete={handleFileUpload}
+            />
+            {uploadingFile && <Spinner size="small" />}
+
+            {uploadProgress !== null && (
+              <ProgressBar
+                label="Compressing & uploading image"
+                value={uploadProgress}
+                size="sm"
+              />
+            )}
+
+            {imageUrl && (
+              <div className="relative flex h-40 w-full items-center justify-center overflow-hidden rounded-2lg border border-border-button-default bg-background-secondary-default">
+                <img
+                  src={imageUrl}
+                  alt="Category cover preview"
+                  className="size-full object-cover"
+                />
+                <IconButton
+                  icon={RiCloseLine}
+                  size="small"
+                  aria-label="Remove category image"
+                  onClick={removeImage}
+                  className="absolute end-2 top-2 bg-background-primary-default"
+                />
+              </div>
+            )}
+            <p className="text-caption-1-regular text-text-tertiary">
+              This image is shown on the client website and app wherever the category appears.
+            </p>
+          </div>
+
           <div className="flex justify-end gap-3 border-t border-separator-border pt-3">
-            <Button variant="secondary" onClick={() => setIsFormOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={submitting}>
+            <Button variant="secondary" onClick={closeFormModal}>Cancel</Button>
+            <Button type="submit" disabled={submitting || uploadingFile}>
               {submitting ? <><Spinner size="small" /> Saving...</> : (currentCategory ? 'Update Category' : 'Add Category')}
             </Button>
           </div>

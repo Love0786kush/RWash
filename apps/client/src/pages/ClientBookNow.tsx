@@ -1,7 +1,12 @@
+// Book now — hosts the shared BookingForm and its success state.
+
 import React, { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { CalendarRange, CheckCircle2 } from 'lucide-react'
+import { motion } from 'motion/react'
+import { CheckCircle2 } from 'lucide-react'
 import { BookingForm } from '../components/BookingForm'
+import { Button } from '../components/ui/button'
+import { Reveal } from '../components/Motion'
 
 export const ClientBookNow: React.FC = () => {
   const query = new URLSearchParams(useLocation().search)
@@ -11,46 +16,47 @@ export const ClientBookNow: React.FC = () => {
 
   if (success) {
     return (
-      <div className="max-w-lg mx-auto px-6 py-12 min-h-[55vh] flex flex-col items-center justify-center text-center space-y-6 animate-fade-in text-left">
-        <div className="w-20 h-20 bg-emerald-500/10 text-emerald-500 rounded-full flex items-center justify-center mx-auto border border-emerald-500/20 shadow-lg shadow-emerald-500/10 animate-bounce">
+      <motion.div
+        className="mx-auto flex min-h-[55vh] max-w-lg flex-col items-center justify-center space-y-6 px-6 py-12 text-center"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-emerald-500/20 bg-emerald-500/10 text-emerald-500">
           <CheckCircle2 className="h-10 w-10 stroke-[2.5]" />
-        </div>
+        </span>
         <div className="space-y-3 text-center">
-          <h2 className="text-3xl font-black text-slate-800 dark:text-white tracking-tight">Booking Confirmed!</h2>
-          <p className="text-slate-500 dark:text-slate-400 text-xs md:text-sm leading-relaxed max-w-sm mx-auto font-medium">
-            Your wash slot has been successfully scheduled. You can monitor its live progress directly on your bookings dashboard!
+          <h2 className="text-3xl font-black tracking-tight text-[var(--theme-text,#0F172A)]">
+            Booking confirmed
+          </h2>
+          <p className="mx-auto max-w-sm text-xs font-medium leading-relaxed text-[var(--theme-text2,#334155)] md:text-sm">
+            Your wash slot has been scheduled. Follow its live progress from your bookings dashboard.
           </p>
         </div>
-        <div className="flex gap-3 w-full max-w-xs pt-4">
-          <button
-            onClick={() => navigate('/dashboard/bookings')}
-            className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-250 font-bold text-xs rounded-full transition-all cursor-pointer"
-          >
+        <div className="flex w-full max-w-xs gap-3 pt-4">
+          <Button variant="outline" className="flex-1" onClick={() => navigate('/dashboard/bookings')}>
             My Bookings
-          </button>
-          <button
-            onClick={() => {
-              setSuccess(false)
-            }}
-            className="flex-1 py-3 bg-primary-600 hover:bg-primary-700 text-white font-bold text-xs rounded-full transition-all shadow-md shadow-primary-600/10 cursor-pointer"
-          >
+          </Button>
+          <Button className="flex-1" onClick={() => setSuccess(false)}>
             Book Another
-          </button>
+          </Button>
         </div>
-      </div>
+      </motion.div>
     )
   }
 
   return (
-    <div className="space-y-6 text-left animate-fade-in">
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-bold text-slate-800 dark:text-white tracking-tight flex items-center gap-2">
-          <CalendarRange className="h-5.5 w-5.5 text-primary-600" />
-          <span>Book Detailing Appointment</span>
-        </h1>
-        <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">Select your vehicle, choose package, and choose slot. Your booking updates live.</p>
-      </div>
+    <div className="space-y-6 text-left">
+      <Reveal>
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[var(--theme-text,#0F172A)]">
+            Book a detailing appointment
+          </h1>
+          <p className="mt-0.5 text-xs text-[var(--theme-text2,#334155)]">
+            Select your vehicle, choose a package, and pick a slot. Your booking updates live.
+          </p>
+        </div>
+      </Reveal>
 
       <BookingForm
         preselectedServiceId={preselectedServiceId}

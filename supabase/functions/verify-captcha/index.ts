@@ -1,22 +1,7 @@
 // Verifies Cloudflare Turnstile tokens for public forms without exposing the secret.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-const DEFAULT_ORIGINS = [
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://127.0.0.1:5173',
-  'http://127.0.0.1:5174',
-  'https://rwash.com',
-  'https://www.rwash.com',
-  'https://rwash.in',
-  'https://www.rwash.in',
-]
-
-function allowed(origin: string | null): boolean {
-  if (!origin) return true
-  const configured = (Deno.env.get('ALLOWED_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean)
-  return [...DEFAULT_ORIGINS, ...configured].includes(origin)
-}
+import { isAllowedOrigin as allowed } from '../_shared/origins.ts'
 
 function h(origin: string | null) {
   const out: Record<string, string> = { Vary: 'Origin', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
@@ -38,7 +23,12 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ ok: false }, 405, headers)
 
   try {
-    const ip = String(req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown').split(',')[0].trim().slice(0, 64)
+    // H2: never trust the client-controlled first XFF hop — prefer the
+    // Cloudflare-connecting IP, then the LAST x-forwarded-for entry.
+    const cfIp = req.headers.get('cf-connecting-ip')?.trim()
+    const xffHops = (req.headers.get('x-forwarded-for') || '').split(',').map((s) => s.trim()).filter(Boolean)
+    const ip = String(cfIp || xffHops[xffHops.length - 1] || req.headers.get('x-real-ip') || 'unknown')
+      .trim().slice(0, 64)
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
@@ -49,7 +39,11 @@ Deno.serve(async (req: Request) => {
 
     const { data: row } = await supabase.from('secure_settings').select('value').eq('key', 'captcha_secret_key').maybeSingle()
     const secret = Deno.env.get('TURNSTILE_SECRET_KEY') || String(row?.value || '').trim()
-    if (!secret) return json({ ok: true, configured: false }, 200, headers)
+    if (!secret) {
+      // M5: loud, repeated signal that OTP/captcha protection is OFF.
+      console.warn(`verify-captcha: TURNSTILE_SECRET_KEY not configured — failing OPEN (ip=${ip})`)
+      return json({ ok: true, configured: false }, 200, headers)
+    }
 
     const body = await req.json().catch(() => ({}))
     const token = String(body.token || '').trim()

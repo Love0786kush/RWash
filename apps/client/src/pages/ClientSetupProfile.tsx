@@ -1,22 +1,18 @@
-// apps/client/src/pages/ClientSetupProfile.tsx
-// Streamlined New User Setup & Profile Onboarding Screen for RWash Doorstep Car Detailing
+// Profile setup — the one-screen onboarding for a new customer.
+//
+// Same visual language as the login screen: one card, theme tokens, an
+// AnimatePresence entrance, and a spinner-only submit state.
+
 import React, { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { motion } from 'motion/react'
 import { useClientAuth } from '../context/ClientAuthContext'
 import { useToast } from '../context/ToastContext'
-import {
-  User as UserIcon,
-  Phone,
-  Mail,
-  ShieldCheck,
-  ArrowRight,
-  Camera,
-  Sparkles,
-  AlertTriangle,
-  CheckCircle2,
-} from 'lucide-react'
-import { supabase } from '../supabaseClient'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { supabase } from '../lib/supabase'
 import { compressImageWithStats } from '../utils/imageCompressor'
+import { Button } from '../components/ui/button'
+import { Input, Label } from '../components/ui/input'
 
 export const ClientSetupProfile: React.FC = () => {
   const navigate = useNavigate()
@@ -158,14 +154,14 @@ export const ClientSetupProfile: React.FC = () => {
         const { data } = supabase.storage.from('rwash-images').getPublicUrl(path)
         setAvatarUrl(data.publicUrl)
       } else {
-        const reader = new FileReader()
-        reader.onloadend = () => setAvatarUrl(reader.result as string)
-        reader.readAsDataURL(result.file)
+        // Never fall back to a base64 data-URL — it bloats the database row and
+        // breaks the column limits. Surface the real failure instead.
+        console.warn('Avatar upload failed:', upErr)
+        showToast('Photo upload failed. Please try a different image.', 'error')
       }
-    } catch {
-      const reader = new FileReader()
-      reader.onloadend = () => setAvatarUrl(reader.result as string)
-      reader.readAsDataURL(file)
+    } catch (err: any) {
+      console.warn('Avatar processing failed:', err)
+      showToast('Could not process that photo. Please try another image.', 'error')
     } finally {
       setUploadingAvatar(false)
     }
@@ -173,10 +169,12 @@ export const ClientSetupProfile: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submitting) return
     setErrorMsg(null)
 
     // Validations
-    if (!name.trim()) {
+    const cleanName = name.trim()
+    if (cleanName.length < 2 || cleanName.toLowerCase() === 'customer') {
       showToast('Please enter your full name', 'warning')
       return
     }
@@ -185,13 +183,18 @@ export const ClientSetupProfile: React.FC = () => {
       showToast('Please enter a valid 10-digit mobile number', 'warning')
       return
     }
+    const cleanEmail = email.trim()
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      showToast('Please enter a valid email address', 'warning')
+      return
+    }
 
     setSubmitting(true)
     try {
       const payload = {
-        name: name.trim(),
+        name: cleanName,
         phone: cleanPhone,
-        email: email.trim() || undefined,
+        email: cleanEmail || undefined,
         avatarUrl: avatarUrl || undefined,
       }
 
@@ -217,72 +220,65 @@ export const ClientSetupProfile: React.FC = () => {
     }
   }
 
-  const inputClass =
-    'w-full px-4 py-3.5 rounded-xl bg-white dark:bg-[#180b04] border border-[#E6CBB2] dark:border-[#42220f] text-[#3D1E0B] dark:text-white text-sm placeholder-[#B8977D] dark:placeholder-[#7A5635] focus:outline-none transition-all shadow-xs'
-
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#FFF8F0] dark:bg-[#0c0502] font-sans p-4 sm:p-6 transition-colors duration-300 py-10">
-      <div className="w-full max-w-lg">
-
-        {/* Brand & Setup Header */}
-        <div className="flex flex-col items-center mb-6 text-center">
-          <div
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold mb-3 shadow-xs"
+    <div className="flex min-h-screen w-full items-center justify-center bg-[var(--theme-bg,#F8FAFC)] p-4 py-10 font-sans transition-colors duration-300 sm:p-6">
+      <motion.div
+        className="w-full max-w-lg"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {/* Header */}
+        <div className="mb-6 text-center">
+          <span
+            className="mb-3 inline-flex items-center rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em]"
             style={{
-              backgroundColor: 'color-mix(in srgb, var(--theme-p, #8C471E) 12%, transparent)',
-              color: 'var(--theme-p, #8C471E)',
+              backgroundColor: 'color-mix(in srgb, var(--theme-p, #1E293B) 12%, transparent)',
+              color: 'var(--theme-p, #1E293B)',
             }}
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Profile Setup</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#3D1E0B] dark:text-white tracking-tight">
-            Complete Your Profile
+            Profile Setup
+          </span>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--theme-text,#0F172A)] sm:text-3xl">
+            Complete your profile
           </h1>
-          <p className="text-xs sm:text-sm text-[#7A5635] dark:text-[#B8977D] mt-1.5 max-w-sm">
+          <p className="mx-auto mt-1.5 max-w-sm text-xs text-[var(--theme-text2,#334155)] sm:text-sm">
             Just verify your name and contact details to get your doorstep car wash booked in seconds.
           </p>
         </div>
 
-        {/* Main Card */}
-        <div className="bg-white dark:bg-[#140803] rounded-3xl border border-[#E6CBB2]/80 dark:border-[#42220f] shadow-xl p-6 sm:p-8">
-
+        {/* Card */}
+        <div className="rounded-3xl border border-[var(--theme-border,#E2E8F0)] bg-[var(--theme-card,#fff)] p-6 elev-lg sm:p-8">
           {errorMsg && (
-            <div className="mb-6 p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-xs flex items-start gap-2.5">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-700">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span className="font-medium">{errorMsg}</span>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-6">
-
-            {/* Profile Avatar Upload */}
-            <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-2xl bg-[#FFF8F0]/70 dark:bg-[#1c0d05]/60 border border-[#E6CBB2]/50 dark:border-[#381a0b]">
-              <div
-                className="relative cursor-pointer group shrink-0"
+            {/* Avatar */}
+            <div className="flex flex-col items-center gap-4 rounded-2xl border border-[var(--theme-border,#E2E8F0)] bg-[color-mix(in_srgb,var(--theme-p,#1E293B)_5%,transparent)] p-4 sm:flex-row">
+              <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
-                title="Change photo"
+                className="group relative shrink-0 cursor-pointer rounded-full"
+                aria-label="Upload a profile photo"
               >
-                <div
-                  className="w-20 h-20 rounded-full bg-white dark:bg-[#140803] border-2 border-[#E6CBB2] dark:border-[#42220f] overflow-hidden flex items-center justify-center transition-all shadow-sm"
+                <span
+                  className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-2 bg-[var(--theme-card,#fff)] transition-shadow duration-300 group-hover:elev-sm"
                   style={{
-                    borderColor: avatarUrl ? 'var(--theme-p, #8C471E)' : undefined,
+                    borderColor: avatarUrl ? 'var(--theme-p, #1E293B)' : 'var(--theme-border, #E2E8F0)',
                   }}
                 >
                   {avatarUrl ? (
-                    <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                    <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
                   ) : (
-                    <UserIcon className="h-8 w-8 text-[#B8977D]" />
+                    <span className="text-xl font-black text-[var(--theme-text2,#334155)]">
+                      {name.trim().substring(0, 2).toUpperCase() || 'CU'}
+                    </span>
                   )}
-                </div>
-                <div
-                  className="absolute bottom-0 right-0 w-7 h-7 rounded-full text-white flex items-center justify-center border-2 border-white dark:border-[#140803] shadow-md transition-transform group-hover:scale-110"
-                  style={{
-                    backgroundColor: 'var(--theme-btn, var(--color-primary-600, #8C471E))',
-                  }}
-                >
-                  <Camera className="h-3.5 w-3.5" />
-                </div>
+                </span>
                 <input
                   type="file"
                   ref={fileInputRef}
@@ -290,61 +286,50 @@ export const ClientSetupProfile: React.FC = () => {
                   className="hidden"
                   onChange={handleAvatarChange}
                 />
-              </div>
+              </button>
 
               <div className="text-center sm:text-left">
-                <div className="text-sm font-bold text-[#3D1E0B] dark:text-white">
-                  Profile Photo
-                </div>
-                <div className="text-xs text-[#7A5635] dark:text-[#B8977D] mt-0.5">
+                <p className="text-sm font-bold text-[var(--theme-text,#0F172A)]">Profile photo</p>
+                <p className="mt-0.5 text-xs text-[var(--theme-text2,#334155)]">
                   {uploadingAvatar ? 'Compressing & uploading...' : 'Upload a profile photo (optional)'}
-                </div>
+                </p>
                 {avatarUrl && (
-                  <button
+                  <Button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setAvatarUrl(null)
-                    }}
-                    className="text-[11px] text-red-500 hover:text-red-600 font-medium mt-1 cursor-pointer"
+                    variant="ghost"
+                    size="sm"
+                    className="mt-1 text-rose-600"
+                    onClick={() => setAvatarUrl(null)}
                   >
                     Remove photo
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
 
-            {/* Form Inputs */}
+            {/* Fields */}
             <div className="space-y-4">
-              {/* Full Name */}
               <div>
-                <label className="block text-xs font-semibold text-[#5A3A1E] dark:text-[#D4B896] mb-1.5">
-                  Full Name <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <UserIcon className="h-4 w-4 text-[#B8977D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter your full name"
-                    className={inputClass + ' pl-10'}
-                  />
-                </div>
+                <Label htmlFor="setup-name">Full Name *</Label>
+                <Input
+                  id="setup-name"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Enter your full name"
+                />
               </div>
 
-              {/* Phone Number */}
               <div>
-                <label className="block text-xs font-semibold text-[#5A3A1E] dark:text-[#D4B896] mb-1.5">
-                  Mobile Number (Calling & WhatsApp) <span className="text-red-500">*</span>
-                </label>
+                <Label htmlFor="setup-phone">Mobile Number (Calling & WhatsApp) *</Label>
                 <div className="relative">
-                  <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5 pr-2.5 border-r border-[#E6CBB2] dark:border-[#42220f] text-[#5A3A1E] dark:text-[#D4B896] text-xs font-semibold pointer-events-none">
+                  <div className="pointer-events-none absolute left-3.5 top-1/2 flex -translate-y-1/2 items-center gap-1.5 border-r border-[var(--theme-border,#E2E8F0)] pr-2.5 text-xs font-semibold text-[var(--theme-text2,#334155)]">
                     <span>🇮🇳</span>
                     <span>+91</span>
                   </div>
-                  <input
+                  <Input
+                    id="setup-phone"
                     type="tel"
                     inputMode="numeric"
                     required
@@ -354,59 +339,52 @@ export const ClientSetupProfile: React.FC = () => {
                       if (v.length <= 10) setPhone(v)
                     }}
                     placeholder="9876543210"
-                    className={inputClass + ' pl-[88px] font-medium tracking-wide'}
+                    className="pl-[88px] font-medium tracking-wide"
                   />
                   {phone.length === 10 && (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <CheckCircle2 className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500" />
                   )}
                 </div>
-                <p className="text-[11px] text-[#7A5635] dark:text-[#B8977D] mt-1">
+                <p className="mt-1 text-[11px] text-[var(--theme-text2,#334155)]">
                   Used by our detailing technician to coordinate your doorstep service.
                 </p>
               </div>
 
-              {/* Email Address */}
               <div>
-                <label className="block text-xs font-semibold text-[#5A3A1E] dark:text-[#D4B896] mb-1.5">
-                  Email Address <span className="text-[#B8977D] text-[11px] font-normal">(for invoices & receipts)</span>
-                </label>
-                <div className="relative">
-                  <Mail className="h-4 w-4 text-[#B8977D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@email.com"
-                    className={inputClass + ' pl-10'}
-                  />
-                </div>
+                <Label htmlFor="setup-email">
+                  Email Address{' '}
+                  <span className="text-[11px] font-normal normal-case tracking-normal text-[var(--theme-text2,#334155)]">
+                    (for invoices & receipts)
+                  </span>
+                </Label>
+                <Input
+                  id="setup-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@email.com"
+                />
               </div>
             </div>
 
-            {/* Submit Button */}
             <div className="pt-2">
-              <button
+              <Button
                 type="submit"
-                disabled={submitting || !name.trim() || phone.replace(/\D/g, '').length !== 10}
-                style={{
-                  backgroundColor: 'var(--theme-btn, var(--color-primary-600, #8C471E))',
-                }}
-                className="w-full py-4 rounded-xl text-white font-bold text-sm transition-all shadow-lg hover:opacity-95 active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+                size="lg"
+                className="w-full"
+                isLoading={submitting}
+                disabled={!name.trim() || phone.replace(/\D/g, '').length !== 10}
               >
-                <span>{submitting ? 'Saving Profile...' : 'Complete Setup & Go to Dashboard'}</span>
-                {!submitting && <ArrowRight className="h-4 w-4" />}
-              </button>
+                Complete Setup & Go to Dashboard
+              </Button>
 
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#7A5635] dark:text-[#B8977D] mt-3">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Your personal information is stored securely</span>
-              </div>
+              <p className="mt-3 text-center text-[11px] text-[var(--theme-text2,#334155)]">
+                Your personal information is stored securely.
+              </p>
             </div>
-
           </form>
-
         </div>
-      </div>
+      </motion.div>
     </div>
   )
 }

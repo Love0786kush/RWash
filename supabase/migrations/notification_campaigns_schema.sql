@@ -77,27 +77,15 @@ ALTER TABLE public.notification_campaign_logs ENABLE ROW LEVEL SECURITY;
 -- 6. Comprehensive RLS Policies
 -- Allow admin panel full access to notification_campaigns
 DROP POLICY IF EXISTS "Public and Admin full access on notification_campaigns" ON public.notification_campaigns;
-CREATE POLICY "Public and Admin full access on notification_campaigns"
-  ON public.notification_campaigns
-  FOR ALL
-  USING (true)
-  WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Allow public and apps to register/update device FCM tokens
 DROP POLICY IF EXISTS "Public and App token access on user_fcm_tokens" ON public.user_fcm_tokens;
-CREATE POLICY "Public and App token access on user_fcm_tokens"
-  ON public.user_fcm_tokens
-  FOR ALL
-  USING (true)
-  WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- Allow admin and backend service access on campaign logs
 DROP POLICY IF EXISTS "Public and Admin access on notification_campaign_logs" ON public.notification_campaign_logs;
-CREATE POLICY "Public and Admin access on notification_campaign_logs"
-  ON public.notification_campaign_logs
-  FOR ALL
-  USING (true)
-  WITH CHECK (true);
+-- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
 
 -- 7. Ensure Storage bucket 'rwash-images' allows campaigns upload
 INSERT INTO storage.buckets (id, name, public)
@@ -111,19 +99,10 @@ CREATE POLICY "Public can view rwash-images"
   USING (bucket_id = 'rwash-images');
 
 DROP POLICY IF EXISTS "Public can insert rwash-images" ON storage.objects;
-CREATE POLICY "Public can insert rwash-images"
-  ON storage.objects FOR INSERT
-  WITH CHECK (bucket_id = 'rwash-images');
-
 DROP POLICY IF EXISTS "Public can update rwash-images" ON storage.objects;
-CREATE POLICY "Public can update rwash-images"
-  ON storage.objects FOR UPDATE
-  USING (bucket_id = 'rwash-images');
-
 DROP POLICY IF EXISTS "Public can delete rwash-images" ON storage.objects;
-CREATE POLICY "Public can delete rwash-images"
-  ON storage.objects FOR DELETE
-  USING (bucket_id = 'rwash-images');
+-- [audit 2026-12-06] open anon storage INSERT/UPDATE/DELETE policies removed; final
+-- least-privilege storage policies live in zzzz_security_hardening_final.sql (section 7).
 
 -- 8. Seed sample starter notification campaign (optional template)
 INSERT INTO public.notification_campaigns (

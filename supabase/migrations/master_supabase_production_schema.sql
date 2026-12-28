@@ -80,10 +80,7 @@ RETURNS TRIGGER AS $$
 DECLARE
     role_val TEXT := 'Customer';
 BEGIN
-    -- If first user ever registered, make them Admin
-    IF (SELECT count(*) FROM auth.users) = 1 THEN
-        role_val := 'Admin';
-    END IF;
+    -- [audit 2026-12-06] "first user becomes Admin" rule removed (dangerous on a fresh DB)
 
     -- 1. Create Profile
     INSERT INTO public.profiles (id, full_name, email, role)
@@ -458,7 +455,8 @@ DECLARE
 BEGIN
   FOREACH tbl IN ARRAY tbls LOOP
     EXECUTE format('DROP POLICY IF EXISTS "allow_all_%s" ON public.%I', tbl, tbl);
-    EXECUTE format('CREATE POLICY "allow_all_%s" ON public.%I FOR ALL USING (true) WITH CHECK (true)', tbl, tbl);
+    -- [audit 2026-12-06] open "Allow full access" policy removed; final least-privilege policies live in zzzz_security_hardening_final.sql
+    -- EXECUTE format('CREATE POLICY "allow_all_%s" ON public.%I FOR ALL USING (true) WITH CHECK (true)', tbl, tbl);
   END LOOP;
 END $$;
 
@@ -488,18 +486,8 @@ CREATE POLICY "Public Read rwash-images"
 ON storage.objects FOR SELECT 
 USING (bucket_id = 'rwash-images');
 
-CREATE POLICY "Public Insert rwash-images" 
-ON storage.objects FOR INSERT 
-WITH CHECK (bucket_id = 'rwash-images');
-
-CREATE POLICY "Public Update rwash-images" 
-ON storage.objects FOR UPDATE 
-USING (bucket_id = 'rwash-images')
-WITH CHECK (bucket_id = 'rwash-images');
-
-CREATE POLICY "Public Delete rwash-images" 
-ON storage.objects FOR DELETE 
-USING (bucket_id = 'rwash-images');
+-- [audit 2026-12-06] open anon storage INSERT/UPDATE/DELETE policies removed; final
+-- least-privilege storage policies live in zzzz_security_hardening_final.sql (section 7).
 
 -- ====================================================================
 -- 14. REALTIME ENABLEMENT

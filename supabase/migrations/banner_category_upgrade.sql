@@ -33,13 +33,8 @@ DROP POLICY IF EXISTS "Allow public updates to assets"  ON storage.objects;
 DROP POLICY IF EXISTS "Allow authenticated uploads to assets" ON storage.objects;
 DROP POLICY IF EXISTS "Allow authenticated updates to assets" ON storage.objects;
 
-CREATE POLICY "Allow public uploads to assets"
-  ON storage.objects FOR INSERT
-  WITH CHECK (bucket_id = 'rwash-images');
-
-CREATE POLICY "Allow public updates to assets"
-  ON storage.objects FOR UPDATE
-  USING (bucket_id = 'rwash-images');
+-- [audit 2026-12-06] open anon storage INSERT/UPDATE policies removed; final
+-- least-privilege storage policies live in zzzz_security_hardening_final.sql (section 7).
 
 CREATE POLICY "Allow public read access to assets"
   ON storage.objects FOR SELECT
