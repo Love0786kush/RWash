@@ -767,22 +767,38 @@ export const Bookings: React.FC = () => {
                       </p>
                     </div>
                   )}
-                  {selectedBooking.address && (
+                  {(selectedBooking.address || (selectedBooking.latitude && selectedBooking.longitude)) && (
                     <div className="border-t border-border-button-default pt-2.5">
                       <p className="text-caption-1-semibold text-text-tertiary">Doorstep address:</p>
-                      <p className="mt-1 text-body-2-medium leading-normal text-text-secondary">
-                        {selectedBooking.address}
-                      </p>
-                      {selectedBooking.latitude && selectedBooking.longitude && (
-                        <a
-                          href={`https://www.google.com/maps/search/?api=1&query=${selectedBooking.latitude},${selectedBooking.longitude}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-1 inline-flex items-center gap-1 text-body-2-medium text-text-primary underline hover:text-text-secondary"
-                        >
-                          <RiMapPinLine className="size-4" aria-hidden /> Open in Google Maps
-                        </a>
-                      )}
+                      {(() => {
+                        // Address par click -> usi location ka Google Maps route khulta hai.
+                        // Coords hon to exact pin, warna address text se search/directions.
+                        const dest = selectedBooking.latitude && selectedBooking.longitude
+                          ? `${selectedBooking.latitude},${selectedBooking.longitude}`
+                          : selectedBooking.address
+                        const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest || '')}`
+                        return (
+                          <>
+                            <a
+                              href={mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open location in Google Maps"
+                              className="mt-1 block text-body-2-medium leading-normal text-text-secondary underline decoration-transparent underline-offset-2 transition-colors hover:text-text-primary hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring rounded-sm"
+                            >
+                              {selectedBooking.address || `${selectedBooking.latitude}, ${selectedBooking.longitude}`}
+                            </a>
+                            <a
+                              href={mapsUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-1 inline-flex items-center gap-1 text-body-2-medium text-text-primary underline hover:text-text-secondary"
+                            >
+                              <RiMapPinLine className="size-4" aria-hidden /> Open in Google Maps
+                            </a>
+                          </>
+                        )
+                      })()}
                     </div>
                   )}
                   {selectedBooking.notes && (
