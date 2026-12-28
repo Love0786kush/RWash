@@ -1,10 +1,31 @@
-// Audio chime alert using browser Web Audio API (zero external assets required)
+// Audio chime alert using browser Web Audio API (zero external assets required).
+// Browsers block audio before the first user gesture: ek hi context reuse
+// hota hai aur pehle gesture (click/keypress) ke baad hi chime bajta hai —
+// bina gesture ke realtime alerts par sirf warning spam hota tha aur sound
+// waise bhi nahi bajta tha.
+let sharedCtx: AudioContext | null = null
+let gestureSeen = false
+
+if (typeof window !== 'undefined') {
+  const markGesture = () => { gestureSeen = true }
+  window.addEventListener('pointerdown', markGesture, { passive: true })
+  window.addEventListener('keydown', markGesture)
+}
+
+function runningContext(): AudioContext | null {
+  if (typeof window === 'undefined' || !gestureSeen) return null
+  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
+  if (!AudioContextClass) return null
+  if (!sharedCtx) sharedCtx = new AudioContextClass()
+  if (sharedCtx.state === 'suspended') void sharedCtx.resume()
+  return sharedCtx.state === 'running' ? sharedCtx : null
+}
+
 export function playAlert(): void {
   try {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
-    if (!AudioContextClass) return
+    const ctx = runningContext()
+    if (!ctx) return
 
-    const ctx = new AudioContextClass()
     const osc = ctx.createOscillator()
     const gain = ctx.createGain()
 
