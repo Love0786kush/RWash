@@ -5,6 +5,7 @@ import { Chip } from '@/components/base/badges/chip'
 import { InputBase } from '@/components/base/input/input'
 import { Avatar } from '@/components/base/avatar/avatar'
 import { StatCards, type Stat } from '@/components/application/dashboard/stat-cards'
+import { Pagination } from '@/components/base/pagination/pagination'
 import { RiCalendarLine, RiMoneyRupeeCircleLine, RiRefund2Fill, RiWalletLine } from '@remixicon/react'
 import { rupees, toPaise, washerError, washerService, type WalletBalance, type WalletTx, type Washer, type Withdrawal } from '../services/washerService'
 
@@ -27,6 +28,7 @@ export const WasherWallet: React.FC = () => {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [historyPage, setHistoryPage] = useState(1)
 
   const load = useCallback(async () => {
     try {
@@ -83,6 +85,11 @@ export const WasherWallet: React.FC = () => {
   const pending = withdrawals.filter((w) => w.status === 'pending')
   const approved = withdrawals.filter((w) => w.status === 'approved')
   const pendingAmount = pending.reduce((s, w) => s + Number(w.amount_paise || 0), 0)
+
+  const HISTORY_PER_PAGE = 10
+  const historyTotalPages = Math.max(1, Math.ceil(history.length / HISTORY_PER_PAGE))
+  const effectiveHistoryPage = Math.min(historyPage, historyTotalPages)
+  const pagedHistory = history.slice((effectiveHistoryPage - 1) * HISTORY_PER_PAGE, effectiveHistoryPage * HISTORY_PER_PAGE)
 
   const statItems: Stat[] = [
     { icon: RiWalletLine, label: 'Wallet payable', value: rupees(totalAvailable), delta: `${pending.length} pending payout`, deltaColor: pending.length > 0 ? 'rose' : 'lime', tone: 'purple', caption: 'Available with washers', hint: 'Total available balance across washer wallets, ready to withdraw.' },
@@ -216,7 +223,7 @@ export const WasherWallet: React.FC = () => {
         <h2 className="text-title-3-semibold text-text-primary">Recent wallet entries</h2>
         {loaded && history.length === 0 && <p className="text-body-regular text-text-secondary">No entries yet.</p>}
         <ul className="flex flex-col gap-3">
-          {history.map((tx) => (
+          {pagedHistory.map((tx) => (
             <li key={tx.id} className={`${card} flex flex-wrap items-center gap-3`}>
               <span className="min-w-48 flex-1">
                 <span className="block text-body-medium text-text-primary">
@@ -231,6 +238,14 @@ export const WasherWallet: React.FC = () => {
             </li>
           ))}
         </ul>
+        {historyTotalPages > 1 && (
+          <div className="flex flex-col items-center justify-between gap-4 px-2 pt-2 sm:flex-row">
+            <span className="text-body-2-medium text-text-secondary">
+              Showing {(effectiveHistoryPage - 1) * HISTORY_PER_PAGE + 1}–{Math.min(effectiveHistoryPage * HISTORY_PER_PAGE, history.length)} of {history.length} entries
+            </span>
+            <Pagination page={effectiveHistoryPage} totalPages={historyTotalPages} onChange={setHistoryPage} aria-label="Wallet history pages" />
+          </div>
+        )}
       </section>
     </div>
   )

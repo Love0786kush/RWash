@@ -10,6 +10,7 @@ import { Chip } from '@/components/base/badges/chip'
 import { InputBase } from '@/components/base/input/input'
 import { Avatar } from '@/components/base/avatar/avatar'
 import { StatCards } from '@/components/application/dashboard/stat-cards'
+import { Pagination } from '@/components/base/pagination/pagination'
 import { RiGroupLine, RiMoneyRupeeCircleLine, RiUserStarLine, RiWalletLine } from '@remixicon/react'
 import { DOCUMENT_NAMES, washerError, washerService, rupees, type Assignment, type OpenBooking, type Washer, type WasherDocument, type WasherLeave, type WalletBalance, type Withdrawal } from '../services/washerService'
 
@@ -29,6 +30,9 @@ export const Washers: React.FC = () => {
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | 'requests' | 'on-duty' | 'off-duty' | 'switched-off'>('all')
+  const [page, setPage] = useState(1)
+
+  useEffect(() => { setPage(1) }, [query, filter])
   const [assignFor, setAssignFor] = useState<string | null>(null)
   const [assignBooking, setAssignBooking] = useState('')
   const [docsFor, setDocsFor] = useState<Washer | null>(null)
@@ -156,6 +160,11 @@ export const Washers: React.FC = () => {
     if (!q) return out
     return out.filter((w) => w.name.toLowerCase().includes(q) || (w.phone ?? '').includes(q) || (w.city ?? '').toLowerCase().includes(q))
   }, [washers, query, filter])
+
+  const WASHERS_PER_PAGE = 10
+  const totalPages = Math.max(1, Math.ceil(visible.length / WASHERS_PER_PAGE))
+  const effectivePage = Math.min(page, totalPages)
+  const pagedVisible = visible.slice((effectivePage - 1) * WASHERS_PER_PAGE, effectivePage * WASHERS_PER_PAGE)
 
   const stats = useMemo(() => {
     const list = washers ?? []
@@ -302,7 +311,7 @@ export const Washers: React.FC = () => {
       {washers && washers.length > 0 && visible.length === 0 && <p className={card}>No washer matches your search.</p>}
 
       <ul className="flex flex-col gap-3">
-        {visible.map((w) => (
+        {pagedVisible.map((w) => (
           <li key={w.id} className={`${card} flex flex-wrap items-center gap-3`}>
             <Avatar size="md" src={w.photo_url ?? undefined} initials={w.name.slice(0, 1).toUpperCase()} alt="" />
             <span className="min-w-48 flex-1">
@@ -332,6 +341,15 @@ export const Washers: React.FC = () => {
           </li>
         ))}
       </ul>
+
+      {totalPages > 1 && (
+        <div className="flex flex-col items-center justify-between gap-4 px-2 pt-2 sm:flex-row">
+          <span className="text-body-2-medium text-text-secondary">
+            Showing {(effectivePage - 1) * WASHERS_PER_PAGE + 1}–{Math.min(effectivePage * WASHERS_PER_PAGE, visible.length)} of {visible.length} washers
+          </span>
+          <Pagination page={effectivePage} totalPages={totalPages} onChange={setPage} aria-label="Washers pages" />
+        </div>
+      )}
 
       {assignFor && (
         <div className={`${card} flex flex-wrap items-end gap-3`} role="region" aria-label="Assign a job">
