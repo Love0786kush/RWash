@@ -307,13 +307,16 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   const displayBadgeCount = pendingBookingsCount > 0 ? pendingBookingsCount : activeNotifications.length
 
   const [notifPerm, setNotifPerm] = useState(() => ('Notification' in window ? Notification.permission : 'granted'))
+  const [notifBarDismissed, setNotifBarDismissed] = useState(() => {
+    try { return sessionStorage.getItem('rwash_notif_bar_dismissed') === '1' } catch { return false }
+  })
 
   const handleEnableNotif = async () => {
     await requestNotificationPermission()
     if ('Notification' in window) {
       setNotifPerm(Notification.permission)
       if (Notification.permission === 'granted') {
-        showToast('🔔 Browser Desktop Notifications Enabled!', 'success')
+        showToast('Desktop notifications enabled', 'success')
       }
     }
   }
@@ -327,7 +330,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   return (
     <>
       {/* Browser Notification Permission Bar */}
-      {notifPerm === 'default' && (
+      {notifPerm === 'default' && !notifBarDismissed && (
         <div className="relative z-50 flex flex-wrap items-center justify-between gap-2 bg-button-primary px-4 py-2 font-sans text-text-white shadow-xs sm:px-6">
           <div className="flex items-center gap-2 text-body-2-regular">
             <RiNotification3Line className="size-4 shrink-0 animate-bounce" aria-hidden />
@@ -335,9 +338,17 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
               <strong className="text-caption-1-semibold">Enable Desktop Notifications:</strong> Get instant Windows pop-ups whenever a client books a wash slot!
             </span>
           </div>
-          <Button size="xs" variant="secondary" onClick={handleEnableNotif} className="shrink-0">
-            Allow Notifications
-          </Button>
+          <span className="flex shrink-0 items-center gap-2">
+            <Button size="xs" variant="secondary" onClick={handleEnableNotif} className="shrink-0">
+              Allow Notifications
+            </Button>
+            <Button size="xs" variant="secondary" aria-label="Dismiss notification reminder" onClick={() => {
+              setNotifBarDismissed(true)
+              try { sessionStorage.setItem('rwash_notif_bar_dismissed', '1') } catch { /* private mode */ }
+            }} className="shrink-0">
+              Dismiss
+            </Button>
+          </span>
         </div>
       )}
 

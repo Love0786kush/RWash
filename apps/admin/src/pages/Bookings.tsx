@@ -437,14 +437,18 @@ export const Bookings: React.FC = () => {
                           const dueMatch = notesStr.match(/Due at Doorstep:\s*₹(\d+)/)
                           const utrMatch = notesStr.match(/UTR:\s*([A-Za-z0-9]+)/)
 
-                          const paidAmt = paidMatch ? paidMatch[1] : (isPayOnService ? '99' : 'Full')
+                          const paidLabel = paidMatch ? `₹${paidMatch[1]}` : isPayOnService ? '₹99' : 'Paid in full'
                           const dueAmt = dueMatch ? dueMatch[1] : '0'
                           const utrVal = utrMatch ? utrMatch[1] : null
 
                           return (
                             <div className="flex flex-col gap-1">
                               <div className="whitespace-nowrap text-body-2-medium text-text-primary">
-                                Paid: <span className="tabular-nums text-text-primary">₹{paidAmt}</span>
+                                {paidLabel === 'Paid in full' ? (
+                                  <span className="text-text-primary">Paid in full</span>
+                                ) : (
+                                  <>Paid: <span className="tabular-nums text-text-primary">{paidLabel}</span></>
+                                )}
                                 <span className="mx-1.5 text-text-tertiary">•</span>
                                 Due: <span className="tabular-nums text-text-secondary">₹{dueAmt}</span>
                               </div>

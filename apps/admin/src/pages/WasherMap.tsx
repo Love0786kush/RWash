@@ -5,7 +5,7 @@ import { Button } from '@/components/base/buttons/button'
 import { Chip } from '@/components/base/badges/chip'
 import { washerError, washerService, type WasherLocation } from '../services/washerService'
 
-const card = 'rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
+const card = 'rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
 
 function markerIcon(name: string, onDuty: boolean) {
   const initial = (name || 'W').slice(0, 1).toUpperCase()

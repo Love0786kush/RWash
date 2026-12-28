@@ -5,7 +5,7 @@ import { Chip } from '@/components/base/badges/chip'
 import { washerError, washerService, DOCUMENT_NAMES, type WasherDocument } from '../services/washerService'
 import { DocumentViewer } from '../components/DocumentViewer'
 
-const card = 'rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
+const card = 'rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
 
 export const WasherDocuments: React.FC = () => {
   const { showToast } = useToast()
