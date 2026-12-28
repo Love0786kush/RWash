@@ -98,8 +98,8 @@ const menuSections: { label: string; items: NavItem[] }[] = [
 
 const menuItems: NavItem[] = menuSections.flatMap((s) => s.items)
 
-/** Washer (partnership) pages — sirf Washer mode me khulte hain. */
-const WASHER_ALLOWED = new Set(['/washers', '/washer-documents', '/washer-map', '/washer-wallet', '/devices'])
+/** Washer mode: Dashboard + Bookings (common) ke saath washer section alag se khulta hai. */
+const WASHER_ALLOWED = new Set(['/', '/bookings', '/washers', '/washer-documents', '/washer-map', '/washer-wallet', '/devices'])
 
 type ModeMeta = { id: AdminMode; label: string; icon: NavIcon }
 const MODES: ModeMeta[] = [

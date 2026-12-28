@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 import { DirectionProvider } from '@/components/foundations/direction/direction'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
@@ -78,17 +78,17 @@ const ProtectedLayout: React.FC = () => {
         <main className="flex-1 bg-background-full px-3 py-3 sm:px-4 sm:py-4 lg:px-6 lg:py-5" style={{ backgroundColor: 'var(--theme-bg)' }}>
           <div className="mx-auto w-full max-w-[1600px] space-y-4 font-sans">
             <WasherAlerts /><LiveAdminAlerts />
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={pathname}
-                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(4px)' }}
-                transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <Outlet />
-              </motion.div>
-            </AnimatePresence>
+            {/* Section change bina full-page refresh: layout/sidebar wahi
+                rehta hai, naya section turant fade-in hota hai — purana
+                section exit-blank gap nahi deta. */}
+            <motion.div
+              key={pathname}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <Outlet />
+            </motion.div>
           </div>
         </main>
       </div>
