@@ -98,6 +98,9 @@ const menuSections: { label: string; items: NavItem[] }[] = [
 
 const menuItems: NavItem[] = menuSections.flatMap((s) => s.items)
 
+/** Washer (partnership) pages — sirf Washer mode me khulte hain. */
+const WASHER_ALLOWED = new Set(['/washers', '/washer-documents', '/washer-map', '/washer-wallet', '/devices'])
+
 type ModeMeta = { id: AdminMode; label: string; icon: NavIcon }
 const MODES: ModeMeta[] = [
   { id: 'admin', label: 'Admin', icon: RiSettingsLine },
@@ -257,11 +260,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-3.5 py-4">
         <div className="flex flex-col gap-5">
-          {/* Dono modes (Admin / Washer) me saare sections dikhte hain —
-              washer pages Admin menu me bhi hain, aur Washer mode me bhi
-              poora menu hai. Mode sirf Devices jaise pages ka behaviour
-              badalta hai, menu nahi. */}
-          {menuSections.map((section) => (
+          {menuSections
+            .map((section) => ({
+              ...section,
+              items: section.items.filter((item) => {
+                // Admin mode me washer section nahi hai; washer section
+                // sirf Washer mode me alag se khulta hai.
+                return mode === 'washer' ? WASHER_ALLOWED.has(item.path) : !WASHER_ALLOWED.has(item.path)
+              }),
+            }))
+            .filter((section) => section.items.length > 0)
+            .map((section) => (
             <div key={section.label}>
               <p
                 className={cx(
