@@ -5,7 +5,7 @@ import { Chip } from '@/components/base/badges/chip'
 import { InputBase } from '@/components/base/input/input'
 import { rupees, toPaise, washerError, washerService, type WalletBalance, type WalletTx, type Washer, type Withdrawal } from '../services/washerService'
 
-const card = 'rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
+const card = 'rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
 
 /**
  * Washer wallet — cards first (money at a glance), then sections:

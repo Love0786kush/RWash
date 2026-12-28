@@ -4,7 +4,7 @@ import { Chip } from '@/components/base/badges/chip'
 import { deviceText, washerError, washerService, type PushDevice } from '../services/washerService'
 import { useAdminMode } from '../context/AdminModeContext'
 
-const card = 'rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
+const card = 'rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
 
 /** Every device that can get notifications, with one test button each. */
 export const Devices: React.FC = () => {

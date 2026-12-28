@@ -11,7 +11,7 @@ import { InputBase } from '@/components/base/input/input'
 import { Avatar } from '@/components/base/avatar/avatar'
 import { DOCUMENT_NAMES, washerError, washerService, rupees, type Assignment, type OpenBooking, type Washer, type WasherDocument, type WasherLeave, type WalletBalance, type Withdrawal } from '../services/washerService'
 
-const card = 'rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
+const card = 'rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
 
 export const Washers: React.FC = () => {
   const { showToast } = useToast()
