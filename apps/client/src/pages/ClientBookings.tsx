@@ -74,7 +74,7 @@ export const ClientBookings: React.FC = () => {
           address,
           latitude,
           longitude,
-          services (
+          services!bookings_service_id_fk (
             id,
             name,
             price,

@@ -13,7 +13,9 @@ export const WasherAlerts: React.FC = () => {
   const [issues, setIssues] = useState<JobIssue[]>([])
   const [offers, setOffers] = useState<JobOffer[]>([])
   const [replies, setReplies] = useState<Record<string, string>>({})
-  const [sound, setSound] = useState(false)
+  const [sound, setSound] = useState(() => {
+    try { return localStorage.getItem('rwash_washer_sound') === 'on' } catch { return false }
+  })
   const known = useRef(new Set<string>())
 
   const load = useCallback(async () => {
@@ -54,7 +56,11 @@ export const WasherAlerts: React.FC = () => {
       {!sound && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-status-yellow-background px-4 py-2 text-body-medium text-status-yellow-text">
           Washer alerts have no sound yet.
-          <Button variant="secondary" size="small" onClick={() => { setSound(true); playAlert() }}>Turn on sound</Button>
+          <Button variant="secondary" size="small" onClick={() => {
+            setSound(true)
+            try { localStorage.setItem('rwash_washer_sound', 'on') } catch { /* private mode */ }
+            playAlert()
+          }}>Turn on sound</Button>
         </div>
       )}
       {issues.map((i) => (

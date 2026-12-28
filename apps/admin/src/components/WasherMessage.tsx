@@ -53,33 +53,39 @@ export const WasherMessage: React.FC<{ washers: Washer[] }> = ({ washers }) => {
   return (
     <>
       <h2 className="text-title-3-semibold text-text-primary">Message to washers</h2>
-      <div className={`${card} flex flex-col gap-3`}>
-        <label className="flex flex-col gap-1 text-body-medium">To
-          <select className={box} value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })}>
+      <div className={`${card} flex flex-col gap-4`}>
+        <label className="flex flex-col gap-1.5 text-body-medium">To
+          <select className="h-11 w-full rounded-xl border border-border-button-default bg-background-primary-default px-3.5 text-body-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })}>
             <option value="">Select</option>
             <option value="all">All active washers</option>
             {active.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-body-medium">Title
-          <InputBase value={form.title} maxLength={80} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        <label className="flex flex-col gap-1.5 text-body-medium">Title
+          <InputBase value={form.title} maxLength={80} placeholder="e.g. Sunday duty roster" onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </label>
-        <label className="flex flex-col gap-1 text-body-medium">Message
-          <textarea className={box} rows={3} maxLength={500} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
+        <label className="flex flex-col gap-1.5 text-body-medium">Message
+          <textarea className="w-full rounded-xl border border-border-button-default bg-background-primary-default px-3.5 py-2.5 text-body-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring" rows={3} maxLength={500} placeholder="Write the message for the washer app…" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
         </label>
-        <label className="flex flex-col gap-1 text-body-medium">Photo (optional)
+        <label className="flex flex-col gap-1.5 text-body-medium">Photo (optional)
           <input
-            key={fileKey} type="file" accept="image/jpeg,image/png,image/webp" className={box}
+            key={fileKey} type="file" accept="image/jpeg,image/png,image/webp"
+            className="h-11 w-full cursor-pointer rounded-xl border border-dashed border-border-button-default bg-background-secondary-default px-3.5 py-2 text-body-medium text-text-secondary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
             onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
           />
+          {photo && <span className="text-body-2-medium text-text-secondary">{photo.name} · {(photo.size / 1024).toFixed(0)} KB (compressed before sending)</span>}
         </label>
-        <Button size="small" disabled={busy || !form.to || !form.title.trim() || !form.body.trim()} onClick={send}>Send message</Button>
+        <div className="flex justify-end border-t border-separator-border pt-3">
+          <Button size="small" disabled={busy || !form.to || !form.title.trim() || !form.body.trim()} onClick={send}>
+            {busy ? 'Sending…' : 'Send message'}
+          </Button>
+        </div>
       </div>
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-body-medium text-text-primary">Sent messages</h3>
         <Button size="small" variant="secondary" onClick={load}>Refresh</Button>
       </div>
-      {error && <div role="alert" className="rounded-2xl bg-status-rose-background p-4 text-status-rose-text">{error}</div>}
+      {error && <div role="alert" className="flex items-center gap-3 rounded-2xl bg-status-rose-background p-4 text-status-rose-text"><span className="flex-1">{error}</span><Button variant="secondary" size="small" onClick={load}>Try again</Button></div>}
       {!error && sent.length === 0 && <p className="text-body-regular text-text-secondary">No message sent yet.</p>}
       <ul className="flex flex-col gap-3">
         {sent.map((m) => (

@@ -274,8 +274,13 @@ html.dark :is([class*="placeholder-slate-"], [class*="placeholder-gray-"])::plac
   opacity: 0.8;
 }
 
-/* Form controls always inherit the mode-appropriate text token. */
-input, select, textarea, button {
+/* Form controls always inherit the mode-appropriate text token.
+   Buttons are excluded on purpose: an unlayered `color: inherit` here beats
+   Tailwind's layered utilities, so primary/danger/ghost buttons would lose
+   their variant text color (dark text on a dark primary background). Buttons
+   already inherit via Tailwind preflight unless a variant utility sets a
+   color, which then correctly wins. */
+input, select, textarea {
   color: inherit;
 }
 html.dark input, html.dark select, html.dark textarea {

@@ -22,8 +22,19 @@ export interface JobIssue {
   staff: { name: string; phone: string | null } | null
   bookings: { display_id: string | null } | null
 }
-export interface Washer { id: string; name: string; phone: string | null; is_active: boolean; on_duty: boolean; last_seen_at: string | null }
+export interface Washer { id: string; name: string; phone: string | null; is_active: boolean; on_duty: boolean; last_seen_at: string | null; city?: string | null; upi_id?: string | null; photo_url?: string | null; source?: string | null; created_at?: string | null; address?: string | null; pincode?: string | null; dob?: string | null; email?: string | null; aadhaar_last4?: string | null }
 export interface WasherLeave { washer_id: string; leave_date: string; reason: string | null; status: string; staff: { name: string } | null }
+export interface WalletBalance { staff_id: string; available_paise: number; earned_paise: number; withdrawn_paise: number }
+export interface WalletTx { id: string; staff_id: string; job_id: string | null; booking_id: string | null; type: string; amount_paise: number; status: string; note: string | null; created_at: string; staff: { name: string } | null }
+export interface WasherLocation {
+  washer_id: string; lat: number; lng: number; accuracy_m: number | null; battery: number | null; moving: boolean; updated_at: string
+  staff: { name: string; phone: string | null; on_duty: boolean } | null
+}
+export interface Assignment {
+  booking_id: string; washer_id: string; stage: string; arrived_at: string | null; created_at: string; updated_at: string
+  staff: { name: string; phone: string | null } | null
+  bookings: { display_id: string | null; booking_date: string; booking_time: string; status: string; customer_name?: string | null; address?: string | null } | null
+}
 export interface OpenBooking {
   id: string; status: string; display_id: string | null; booking_date: string; booking_time: string
   customers: { name: string } | null
@@ -40,6 +51,7 @@ export interface PushDevice {
 }
 export interface WasherDocument {
   id: string; staff_id: string; doc_type: string; storage_path: string; status: string
+  file_name?: string | null
   review_note: string | null; created_at: string; staff: { name: string } | null
 }
 export interface Withdrawal {
@@ -185,7 +197,7 @@ export const washerService = {
       .in('status', ['Pending', 'Confirmed', 'Accepted', 'Assigned']).gte('booking_date', indiaToday())),
 
   washers: () => rows<Washer>(
-    db.from('staff').select('id, name, phone, is_active, on_duty, last_seen_at').eq('role', 'washer').order('name')),
+    db.from('staff').select('id, name, phone, is_active, on_duty, last_seen_at, city, upi_id, photo_url, source, created_at, address, pincode, dob, email, aadhaar_last4').eq('role', 'washer').order('name')),
   leaves: () => rows<WasherLeave>(
     db.from('washer_leaves').select('washer_id, leave_date, reason, status, staff(name)')
       .gte('leave_date', indiaToday()).order('leave_date')),
@@ -203,9 +215,10 @@ export const washerService = {
     if (error) throw new Error('SAVE_FAILED')
     return supabase.storage.from('rwash-images').getPublicUrl(path).data.publicUrl
   },
+  /** Every uploaded document, whatever its review status. */
   documents: () => rows<WasherDocument>(
-    db.from('staff_documents').select('id, staff_id, doc_type, storage_path, status, review_note, created_at, staff(name)')
-      .in('status', ['uploaded', 'pending_review']).order('created_at')),
+    db.from('staff_documents').select('id, staff_id, doc_type, storage_path, file_name, status, review_note, created_at, staff(name)')
+      .order('created_at')),
   async documentUrl(path: string): Promise<string> {
     const { data, error } = await db.storage.from('staff-documents').createSignedUrl(path, 60)
     if (error) throw error
@@ -222,8 +235,28 @@ export const washerService = {
   payPercent: () => rpc<number | null>('admin_pay_percent', { p_percent: null, p_save: false }),
   savePayPercent: (percent: number | null) => rpc<number | null>('admin_pay_percent', { p_percent: percent, p_save: true }),
 
-  async saveWasher(washer: { name: string; phone: string; is_active: boolean; password?: string }): Promise<void> {
-    await invoke('admin-save-staff', washer)
+  /** Wallet balances for every washer (single read). */
+  walletBalances: () => rows<WalletBalance>(
+    db.from('washer_wallet_balance').select('staff_id, available_paise, earned_paise, withdrawn_paise')),
+  /** Recent wallet entries, newest first. */
+  walletHistory: (staffId?: string) => {
+    let q = db.from('wallet_transactions')
+      .select('id, staff_id, job_id, booking_id, type, amount_paise, status, note, created_at, staff(name)')
+      .order('created_at', { ascending: false }).limit(60)
+    if (staffId) q = q.eq('staff_id', staffId)
+    return rows<WalletTx>(q)
+  },
+  /** Live washer locations (admin read policy on washer_locations). */
+  locations: () => rows<WasherLocation>(
+    db.from('washer_locations').select('washer_id, lat, lng, accuracy_m, battery, moving, updated_at, staff(name, phone, on_duty)')),
+  /** All assignments with booking + washer names, newest first. */
+  assignments: () => rows<Assignment>(
+    db.from('job_assignments')
+      .select('booking_id, washer_id, stage, arrived_at, created_at, updated_at, staff(name, phone), bookings(display_id, booking_date, booking_time, status, customer_name, address)')
+      .order('created_at', { ascending: false }).limit(100)),
+
+  async saveWasher(washer: { name: string; phone: string; is_active: boolean; password?: string; approve?: boolean }): Promise<{ staff_id?: string; generated_password?: string }> {
+    return invoke<{ staff_id?: string; generated_password?: string }>('admin-save-staff', washer)
   },
 
   /** Calls back on every change. Returns the function that stops it. */

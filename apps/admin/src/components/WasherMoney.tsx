@@ -4,6 +4,7 @@ import { Button } from '@/components/base/buttons/button'
 import { Chip } from '@/components/base/badges/chip'
 import { InputBase } from '@/components/base/input/input'
 import { DOCUMENT_NAMES, rupees, toPaise, washerError, washerService, type Washer, type WasherDocument, type Withdrawal } from '../services/washerService'
+import { DocumentViewer } from './DocumentViewer'
 
 const card = 'rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xs flex flex-wrap items-center gap-3'
 
@@ -18,6 +19,7 @@ export const WasherMoney: React.FC<{ washers: Washer[] }> = ({ washers }) => {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [viewer, setViewer] = useState<{ title: string; url: string | null; loading: boolean; error: string | null }>({ title: '', url: null, loading: false, error: null })
 
   const load = useCallback(async () => {
     try {
@@ -43,15 +45,13 @@ export const WasherMoney: React.FC<{ washers: Washer[] }> = ({ washers }) => {
   }
 
   const open = async (d: WasherDocument) => {
-    // Opened before the wait, or the browser blocks it as a pop-up.
-    const tab = window.open('', '_blank')
-    if (tab) tab.opener = null
+    const name = `${d.staff?.name ?? 'Washer'} · ${DOCUMENT_NAMES[d.doc_type] ?? d.doc_type}`
+    setViewer({ title: name, url: null, loading: true, error: null })
     try {
       const url = await washerService.documentUrl(d.storage_path)
-      if (tab) tab.location.href = url
+      setViewer({ title: name, url, loading: false, error: null })
     } catch (e) {
-      tab?.close()
-      showToast(washerError(e), 'error')
+      setViewer({ title: name, url: null, loading: false, error: washerError(e) })
     }
   }
   const refuse = (send: (reason: string) => Promise<unknown>, done: string) => {
@@ -133,6 +133,15 @@ export const WasherMoney: React.FC<{ washers: Washer[] }> = ({ washers }) => {
         </label>
         <Button size="small" disabled={busy || !income.washer || !paise || !income.note.trim()} onClick={() => run(() => washerService.addIncome(income.washer, paise, income.note), 'Income added')}>Add income</Button>
       </div>
+
+      <DocumentViewer
+        isOpen={viewer.loading || !!viewer.url || !!viewer.error}
+        onClose={() => setViewer({ title: '', url: null, loading: false, error: null })}
+        title={viewer.title}
+        url={viewer.url}
+        loading={viewer.loading}
+        error={viewer.error}
+      />
     </>
   )
 }

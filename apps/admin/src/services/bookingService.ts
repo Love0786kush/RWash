@@ -5,7 +5,7 @@ export const bookingService = {
   async getAll(): Promise<Booking[]> {
     const { data, error } = await supabase
       .from('bookings')
-      .select('*, services(*), customers(*), workers(*)')
+      .select('*, services!bookings_service_id_fk(*), customers!bookings_customer_id_fk(*)')
       .order('created_at', { ascending: false })
 
     if (error) throw error

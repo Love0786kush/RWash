@@ -84,7 +84,7 @@ export const Reports: React.FC = () => {
           status,
           customer_id,
           booking_date,
-          services (
+          services!bookings_service_id_fk (
             name,
             price
           )

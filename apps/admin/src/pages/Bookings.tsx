@@ -219,7 +219,7 @@ export const Bookings: React.FC = () => {
       try {
         const { data: bookingDetail } = await supabase
           .from('bookings')
-          .select('id, booking_date, booking_time, vehicle_type, customer_id, customers(name, email), services(name)')
+          .select('id, booking_date, booking_time, vehicle_type, customer_id, customers!bookings_customer_id_fk(name, email), services!bookings_service_id_fk(name)')
           .eq('id', id)
           .single()
 

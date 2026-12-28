@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/base/buttons/button'
 import { Chip } from '@/components/base/badges/chip'
 import { deviceText, washerError, washerService, type PushDevice } from '../services/washerService'
+import { useAdminMode } from '../context/AdminModeContext'
 
 const card = 'rounded-2xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
 
 /** Every device that can get notifications, with one test button each. */
 export const Devices: React.FC = () => {
+  const { mode } = useAdminMode()
   const [devices, setDevices] = useState<PushDevice[] | null>(null)
   const [error, setError] = useState('')
   const [results, setResults] = useState<Record<string, { ok: boolean; text: string } | 'busy'>>({})
@@ -42,12 +44,14 @@ export const Devices: React.FC = () => {
       </div>
       {error && <div role="alert" className="rounded-2xl bg-status-rose-background p-4 text-status-rose-text">{error}</div>}
       {!devices && !error && <p className="text-text-secondary">Loading…</p>}
-      {devices && (['partner', 'customer'] as const).map((app) => {
+      {devices && (['partner', 'customer'] as const)
+        .filter((app) => (mode === 'washer' ? app === 'partner' : true))
+        .map((app) => {
         const list = devices.filter((d) => d.app === app)
         return (
           <section key={app} className="flex flex-col gap-3">
-            <h2 className="text-title-3-semibold text-text-primary">{app === 'partner' ? 'RWash Partner app' : 'RWash customer app and website'} ({list.length})</h2>
-            {list.length === 0 && <p className="text-body-regular text-text-secondary">No device yet. It appears after someone logs in and opens the app.</p>}
+            <h2 className="text-title-3-semibold text-text-primary">{app === 'partner' ? 'Washer devices (RWash Partner app)' : 'Customer devices (RWash customer app & website)'} ({list.length})</h2>
+            {list.length === 0 && <p className="text-body-regular text-text-secondary">No device yet. It appears after {app === 'partner' ? 'a washer logs in and opens the partner app' : 'a customer logs in and opens the app or website'}.</p>}
             <ul className="flex flex-col gap-3">
               {list.map((d) => {
                 const result = results[d.id]

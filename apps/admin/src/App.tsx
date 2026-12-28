@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { DirectionProvider } from '@/components/foundations/direction/direction'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
@@ -7,7 +8,8 @@ import { ToastContainer } from './components/Toast'
 import { Sidebar } from './components/Sidebar'
 import { Header } from './components/Header'
 import { WasherAlerts } from './components/WasherAlerts'
-import { FullPageSpinner } from './components/Spinner'
+import { AdminModeProvider, LiveAdminAlerts } from './context/AdminModeContext'
+import { FullPageSpinner, Spinner } from './components/Spinner'
 import { useAdminAuth } from './hooks/useAdminAuth'
 
 // Admin Pages (lazy: each route ships as its own chunk)
@@ -23,6 +25,9 @@ const Reports = React.lazy(() => import('./pages/Reports').then((m) => ({ defaul
 const Subscriptions = React.lazy(() => import('./pages/Subscriptions').then((m) => ({ default: m.Subscriptions })))
 const Offers = React.lazy(() => import('./pages/Offers').then((m) => ({ default: m.Offers })))
 const Washers = React.lazy(() => import('./pages/Washers').then((m) => ({ default: m.Washers })))
+const WasherDocuments = React.lazy(() => import('./pages/WasherDocuments').then((m) => ({ default: m.WasherDocuments })))
+const WasherMap = React.lazy(() => import('./pages/WasherMap').then((m) => ({ default: m.WasherMap })))
+const WasherWallet = React.lazy(() => import('./pages/WasherWallet').then((m) => ({ default: m.WasherWallet })))
 const Devices = React.lazy(() => import('./pages/Devices').then((m) => ({ default: m.Devices })))
 const Campaigns = React.lazy(() => import('./pages/Campaigns').then((m) => ({ default: m.Campaigns })))
 
@@ -30,9 +35,18 @@ const ProtectedLayout: React.FC = () => {
   const { user, loading } = useAuth()
   const { isAdmin, loading: roleLoading, error: roleError } = useAdminAuth()
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const { pathname } = useLocation()
+  const reduceMotion = useReducedMotion()
 
   if (loading || roleLoading) {
-    return <FullPageSpinner />
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background-full font-sans">
+        <div className="flex flex-col items-center gap-3">
+          <Spinner size="large" />
+          <p className="text-body-medium text-text-secondary">Loading RWash…</p>
+        </div>
+      </div>
+    )
   }
 
   if (!user) {
@@ -62,7 +76,20 @@ const ProtectedLayout: React.FC = () => {
         )}
         <Header onMenuClick={() => setSidebarOpen(true)} />
         <main className="flex-1 bg-background-full px-3 py-3 sm:px-4 sm:py-4 lg:px-6 lg:py-5" style={{ backgroundColor: 'var(--theme-bg)' }}>
-          <div className="mx-auto w-full max-w-[1600px] space-y-4 font-sans"><WasherAlerts /><Outlet /></div>
+          <div className="mx-auto w-full max-w-[1600px] space-y-4 font-sans">
+            <WasherAlerts /><LiveAdminAlerts />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={pathname}
+                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(4px)' }}
+                transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <Outlet />
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </main>
       </div>
     </div>
@@ -155,7 +182,13 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <React.Suspense fallback={<FullPageSpinner />}>
+    <React.Suspense
+      fallback={(
+        <div className="flex items-center justify-center py-16" aria-busy="true">
+          <Spinner size="large" />
+        </div>
+      )}
+    >
     <Routes>
       <Route
         path="/login"
@@ -166,6 +199,9 @@ const AppContent: React.FC = () => {
         <Route path="/" element={<Dashboard />} />
         <Route path="/bookings" element={<Bookings />} />
         <Route path="/washers" element={<Washers />} />
+        <Route path="/washer-documents" element={<WasherDocuments />} />
+        <Route path="/washer-map" element={<WasherMap />} />
+        <Route path="/washer-wallet" element={<WasherWallet />} />
         <Route path="/devices" element={<Devices />} />
         <Route path="/services" element={<Services />} />
         <Route path="/customers" element={<Customers />} />
@@ -191,7 +227,9 @@ const App: React.FC = () => {
       <BrowserRouter>
         <ToastProvider>
           <AuthProvider>
-            <AppContent />
+            <AdminModeProvider>
+              <AppContent />
+            </AdminModeProvider>
             <ToastContainer />
           </AuthProvider>
         </ToastProvider>
