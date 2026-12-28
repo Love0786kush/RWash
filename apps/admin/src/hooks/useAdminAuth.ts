@@ -21,15 +21,21 @@ export function useAdminAuth(): AdminAuthState {
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
 
+  // Auth ek baar hi check hota hai (cache key = user id). Baar-baar navigation
+  // par role re-check se spinner/login flicker nahi hota.
   const checkAdminRole = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-
     try {
+      const cached = typeof window !== 'undefined' ? sessionStorage.getItem('rwash_admin_auth') : null
       const { data: { user } } = await supabase.auth.getUser()
 
       if (!user) {
         navigate('/login', { replace: true })
+        return
+      }
+
+      if (cached === user.id) {
+        setIsAdmin(true)
+        setLoading(false)
         return
       }
 
@@ -52,6 +58,7 @@ export function useAdminAuth(): AdminAuthState {
         return
       }
 
+      try { sessionStorage.setItem('rwash_admin_auth', user.id) } catch { /* private mode */ }
       setProfile(userProfile)
       setIsAdmin(true)
     } catch (err: any) {
@@ -69,6 +76,7 @@ export function useAdminAuth(): AdminAuthState {
       if (!session) {
         setIsAdmin(false)
         setProfile(null)
+        try { sessionStorage.removeItem('rwash_admin_auth') } catch { /* ignore */ }
         navigate('/login', { replace: true })
       }
     })

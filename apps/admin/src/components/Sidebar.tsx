@@ -6,6 +6,8 @@ import {
   RiCarLine,
   RiPriceTag3Line,
   RiTeamLine,
+  RiUserStarLine,
+  RiSmartphoneLine,
   RiShieldCheckLine,
   RiSparkling2Line,
   RiImageLine,
@@ -16,11 +18,12 @@ import {
   RiMapPinLine,
   RiBrushLine,
   RiUserLine,
-  RiUserStarLine,
   RiSettingsLine,
   RiArrowRightSLine,
   RiCloseLine,
   RiLogoutBoxLine,
+  RiFileShieldLine,
+  RiWalletLine,
 } from '@remixicon/react'
 import { cx } from '@/utils/cx'
 import { Avatar } from '@/components/base/avatar/avatar'
@@ -31,6 +34,7 @@ import { getAdminProfile, loadAdminProfile, subscribeAdminProfile, type AdminPro
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useAdminMode, type AdminMode } from '../context/AdminModeContext'
+
 type NavIcon = ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
 
 interface SidebarProps {
@@ -38,12 +42,24 @@ interface SidebarProps {
   onClose: () => void;
 }
 
-const menuSections: { label: string; items: { name: string; path: string; icon: NavIcon }[] }[] = [
+interface NavItem { name: string; path: string; icon: NavIcon }
+
+const menuSections: { label: string; items: NavItem[] }[] = [
   {
     label: 'Main',
     items: [
       { name: 'Dashboard', path: '/', icon: RiDashboardLine },
       { name: 'Bookings', path: '/bookings', icon: RiCalendarLine },
+    ],
+  },
+  {
+    label: 'Partnership',
+    items: [
+      { name: 'Washers', path: '/washers', icon: RiUserStarLine },
+      { name: 'Washer Documents', path: '/washer-documents', icon: RiFileShieldLine },
+      { name: 'Washer Map', path: '/washer-map', icon: RiMapPinLine },
+      { name: 'Washer Wallet', path: '/washer-wallet', icon: RiWalletLine },
+      { name: 'Devices', path: '/devices', icon: RiSmartphoneLine },
     ],
   },
   {
@@ -80,14 +96,16 @@ const menuSections: { label: string; items: { name: string; path: string; icon: 
   },
 ]
 
+const menuItems: NavItem[] = menuSections.flatMap((s) => s.items)
+
+/** Washer mode me sirf partnership ke pages khulte hain. */
+const WASHER_ALLOWED = new Set(['/washers', '/washer-documents', '/washer-map', '/washer-wallet', '/devices'])
+
 type ModeMeta = { id: AdminMode; label: string; icon: NavIcon }
 const MODES: ModeMeta[] = [
   { id: 'admin', label: 'Admin', icon: RiSettingsLine },
   { id: 'washer', label: 'Washer', icon: RiUserStarLine },
 ]
-
-/** Washer pages are only available after the partner branch merges. */
-const WASHER_ALLOWED = new Set<string>()
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const { user, signOut } = useAuth()
@@ -159,7 +177,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={cx(
-        'fixed inset-y-0 start-0 z-45 flex h-full max-w-[85vw] shrink-0 flex-col justify-between overflow-hidden',
+        'fixed inset-y-0 start-0 z-40 flex h-full max-w-[85vw] shrink-0 flex-col justify-between overflow-hidden',
         'border-e border-separator-border bg-background-secondary-default font-sans',
         'transition-[width,transform] duration-300 ease-in-out lg:static lg:translate-x-0',
         isOpen ? 'w-64 translate-x-0' : cx('-translate-x-full', showExpanded ? 'w-64' : 'w-20'),

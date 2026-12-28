@@ -160,7 +160,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         notification: {
           sound: 'default',
           default_sound: true,
-          channel_id: 'rwash_bookings',
+          channel_id: 'rwash_bookings_v3',
           notification_priority: 'PRIORITY_MAX',
         },
       },
