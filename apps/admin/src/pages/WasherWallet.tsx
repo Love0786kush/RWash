@@ -3,6 +3,9 @@ import { useToast } from '../context/ToastContext'
 import { Button } from '@/components/base/buttons/button'
 import { Chip } from '@/components/base/badges/chip'
 import { InputBase } from '@/components/base/input/input'
+import { Avatar } from '@/components/base/avatar/avatar'
+import { StatCards, type Stat } from '@/components/application/dashboard/stat-cards'
+import { RiCalendarLine, RiMoneyRupeeCircleLine, RiRefund2Fill, RiWalletLine } from '@remixicon/react'
 import { rupees, toPaise, washerError, washerService, type WalletBalance, type WalletTx, type Washer, type Withdrawal } from '../services/washerService'
 
 const card = 'rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
@@ -78,33 +81,51 @@ export const WasherWallet: React.FC = () => {
   const totalEarned = balances.reduce((s, b) => s + Number(b.earned_paise || 0), 0)
   const totalWithdrawn = balances.reduce((s, b) => s + Number(b.withdrawn_paise || 0), 0)
   const pending = withdrawals.filter((w) => w.status === 'pending')
+  const approved = withdrawals.filter((w) => w.status === 'approved')
   const pendingAmount = pending.reduce((s, w) => s + Number(w.amount_paise || 0), 0)
 
-  const statCards = [
-    { label: 'Wallet payable', value: rupees(totalAvailable) },
-    { label: 'Total earned', value: rupees(totalEarned) },
-    { label: 'Total withdrawn', value: rupees(totalWithdrawn) },
-    { label: 'Pending withdrawals', value: String(pending.length) },
+  const statItems: Stat[] = [
+    { icon: RiWalletLine, label: 'Wallet payable', value: rupees(totalAvailable), delta: `${pending.length} pending payout`, deltaColor: pending.length > 0 ? 'rose' : 'lime', tone: 'purple', caption: 'Available with washers', hint: 'Total available balance across washer wallets, ready to withdraw.' },
+    { icon: RiMoneyRupeeCircleLine, label: 'Total earned', value: rupees(totalEarned), delta: `${balances.length} washers`, deltaColor: 'lime', tone: 'blue', caption: 'Lifetime washer income', hint: 'Everything washers have earned from jobs and manual income.' },
+    { icon: RiRefund2Fill, label: 'Total withdrawn', value: rupees(totalWithdrawn), delta: 'Paid out', deltaColor: 'neutral', tone: 'emerald', caption: 'Already sent to washers', hint: 'Withdrawals already marked as paid.' },
+    { icon: RiCalendarLine, label: 'Pending withdrawals', value: String(pending.length), delta: rupees(pendingAmount), deltaColor: pending.length > 0 ? 'rose' : 'lime', tone: 'orange', caption: 'Waiting your action', hint: 'Withdrawal requests still waiting for approval below.' },
   ]
+
+  const withdrawalRow = (w: Withdrawal) => (
+    <li key={w.id} className={`${card} flex flex-wrap items-center gap-3`}>
+      <Avatar size="md" src={byId.get(w.staff_id)?.photo_url ?? undefined} initials={(w.staff?.name ?? 'W').slice(0, 1).toUpperCase()} alt="" />
+      <span className="min-w-48 flex-1">
+        <span className="block text-body-medium font-semibold text-text-primary">{w.staff?.name ?? 'Washer'}</span>
+        <span className="block break-all text-body-2-medium text-text-secondary">
+          {[w.upi_id && `UPI ${w.upi_id}`, w.account_number && `${w.account_name ?? ''} ${w.account_number} ${w.ifsc ?? ''}`].filter(Boolean).join(' · ') || 'No payout details saved'}
+        </span>
+        <span className="block text-body-2-medium text-text-secondary">
+          Requested {new Date(w.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+        </span>
+      </span>
+      <span className="shrink-0 text-end">
+        <span className="block text-body-2-medium text-text-secondary">Amount</span>
+        <span className="block text-title-2-semibold tabular-nums text-text-primary">{rupees(w.amount_paise)}</span>
+      </span>
+      <Chip variant="caption" color={w.status === 'approved' ? 'lime' : 'yellow'}>{w.status}</Chip>
+      {w.status === 'pending' && <Button size="small" disabled={busy} onClick={() => run(() => washerService.answerWithdrawal(w.id, 'approved', ''), 'Request approved')}>Approve</Button>}
+      {w.status === 'approved' && <Button size="small" disabled={busy} onClick={() => markPaid(w)}>Mark as paid</Button>}
+      <Button variant="secondary" size="small" disabled={busy} onClick={() => refuse((r) => washerService.answerWithdrawal(w.id, 'rejected', r), 'Request rejected')}>Reject</Button>
+    </li>
+  )
 
   return (
     <div className="flex w-full flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-title-1-semibold text-text-primary">Washer Wallet</h1>
-          <p className="text-body-regular text-text-secondary">Balances, withdrawals and income for every washer.</p>
+        <div className="min-w-0">
+          <p className="text-caption-1-semibold uppercase tracking-[0.18em] text-text-tertiary">Partnership</p>
+          <h1 className="mt-1 text-title-1-semibold text-text-primary">Washer Wallet</h1>
+          <p className="mt-1 text-body-regular text-text-secondary">Balances, withdrawals and income for every washer.</p>
         </div>
         <Button variant="secondary" onClick={load}>Refresh</Button>
       </div>
 
-      <div className="flex flex-wrap gap-3">
-        {statCards.map((s) => (
-          <div key={s.label} className={`${card} min-w-36 flex-1`}>
-            <span className="block text-body-2-medium text-text-secondary">{s.label}</span>
-            <span className="block text-title-2-semibold text-text-primary">{s.value}</span>
-          </div>
-        ))}
-      </div>
+      <StatCards variant="footer" stats={statItems} columns={4} />
 
       {pending.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-status-yellow-background px-4 py-3 text-body-medium text-status-yellow-text" role="alert">
@@ -127,6 +148,7 @@ export const WasherWallet: React.FC = () => {
         <ul className="flex flex-col gap-3">
           {balances.map((b) => (
             <li key={b.staff_id} className={`${card} flex flex-wrap items-center gap-3`}>
+              <Avatar size="md" src={byId.get(b.staff_id)?.photo_url ?? undefined} initials={(byId.get(b.staff_id)?.name ?? 'W').slice(0, 1).toUpperCase()} alt="" />
               <span className="min-w-48 flex-1">
                 <span className="block text-body-medium text-text-primary">{byId.get(b.staff_id)?.name ?? 'Washer'}</span>
                 <span className="block text-body-2-medium text-text-secondary">
@@ -144,22 +166,18 @@ export const WasherWallet: React.FC = () => {
       <section className="flex flex-col gap-3">
         <h2 className="text-title-3-semibold text-text-primary">Withdraw requests</h2>
         {loaded && withdrawals.length === 0 && <p className="text-body-regular text-text-secondary">No requests.</p>}
-        <ul className="flex flex-col gap-3">
-          {withdrawals.map((w) => (
-            <li key={w.id} className={`${card} flex flex-wrap items-center gap-3`}>
-              <span className="min-w-48 flex-1">
-                <span className="block text-body-medium text-text-primary">{w.staff?.name ?? 'Washer'} · {rupees(w.amount_paise)}</span>
-                <span className="block break-all text-body-2-medium text-text-secondary">
-                  {[w.upi_id && `UPI ${w.upi_id}`, w.account_number && `${w.account_name ?? ''} ${w.account_number} ${w.ifsc ?? ''}`].filter(Boolean).join(' · ')}
-                </span>
-              </span>
-              <Chip variant="caption" color={w.status === 'approved' ? 'lime' : 'yellow'}>{w.status}</Chip>
-              {w.status === 'pending' && <Button size="small" disabled={busy} onClick={() => run(() => washerService.answerWithdrawal(w.id, 'approved', ''), 'Request approved')}>Approve</Button>}
-              {w.status === 'approved' && <Button size="small" disabled={busy} onClick={() => markPaid(w)}>Mark as paid</Button>}
-              <Button variant="secondary" size="small" disabled={busy} onClick={() => refuse((r) => washerService.answerWithdrawal(w.id, 'rejected', r), 'Request rejected')}>Reject</Button>
-            </li>
-          ))}
-        </ul>
+        {pending.length > 0 && (
+          <>
+            <h3 className="text-body-medium text-text-secondary">Waiting your action ({pending.length})</h3>
+            <ul className="flex flex-col gap-3">{pending.map(withdrawalRow)}</ul>
+          </>
+        )}
+        {approved.length > 0 && (
+          <>
+            <h3 className="text-body-medium text-text-secondary">Approved — payment pending ({approved.length})</h3>
+            <ul className="flex flex-col gap-3">{approved.map(withdrawalRow)}</ul>
+          </>
+        )}
       </section>
 
       <section className="flex flex-col gap-3">

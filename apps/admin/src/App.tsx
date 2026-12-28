@@ -8,7 +8,7 @@ import { ToastContainer } from './components/Toast'
 import { Sidebar } from './components/Sidebar'
 import { Header } from './components/Header'
 import { WasherAlerts } from './components/WasherAlerts'
-import { AdminModeProvider, LiveAdminAlerts } from './context/AdminModeContext'
+import { AdminModeProvider, LiveAdminAlerts, useAdminMode } from './context/AdminModeContext'
 import { FullPageSpinner, Spinner } from './components/Spinner'
 import { useAdminAuth } from './hooks/useAdminAuth'
 
@@ -24,12 +24,20 @@ const Settings = React.lazy(() => import('./pages/Settings').then((m) => ({ defa
 const Reports = React.lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })))
 const Subscriptions = React.lazy(() => import('./pages/Subscriptions').then((m) => ({ default: m.Subscriptions })))
 const Offers = React.lazy(() => import('./pages/Offers').then((m) => ({ default: m.Offers })))
+const WasherDashboard = React.lazy(() => import('./pages/WasherDashboard').then((m) => ({ default: m.WasherDashboard })))
 const Washers = React.lazy(() => import('./pages/Washers').then((m) => ({ default: m.Washers })))
 const WasherDocuments = React.lazy(() => import('./pages/WasherDocuments').then((m) => ({ default: m.WasherDocuments })))
 const WasherMap = React.lazy(() => import('./pages/WasherMap').then((m) => ({ default: m.WasherMap })))
 const WasherWallet = React.lazy(() => import('./pages/WasherWallet').then((m) => ({ default: m.WasherWallet })))
 const Devices = React.lazy(() => import('./pages/Devices').then((m) => ({ default: m.Devices })))
 const Campaigns = React.lazy(() => import('./pages/Campaigns').then((m) => ({ default: m.Campaigns })))
+
+/** '/' dashboard mode ke hisaab se: Admin mode = admin dashboard,
+ *  Washer mode = alag washer dashboard. */
+const DashboardSwitch: React.FC = () => {
+  const { mode } = useAdminMode()
+  return mode === 'washer' ? <WasherDashboard /> : <Dashboard />
+}
 
 const ProtectedLayout: React.FC = () => {
   const { user, loading } = useAuth()
@@ -196,7 +204,7 @@ const AppContent: React.FC = () => {
       />
 
       <Route element={<ProtectedLayout />}>
-        <Route path="/" element={<Dashboard />} />
+        <Route path="/" element={<DashboardSwitch />} />
         <Route path="/bookings" element={<Bookings />} />
         <Route path="/washers" element={<Washers />} />
         <Route path="/washer-documents" element={<WasherDocuments />} />

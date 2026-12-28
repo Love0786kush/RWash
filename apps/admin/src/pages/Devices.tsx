@@ -62,12 +62,15 @@ export const Devices: React.FC = () => {
                       <span className="block text-body-2-medium text-text-secondary">
                         {d.version && `App ${d.version} · `}last seen {new Date(d.seen_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
                       </span>
+                      {d.noToken && (
+                        <span className="block text-body-2-medium text-text-secondary">No notification token registered yet — it appears after the washer logs in and opens the partner app.</span>
+                      )}
                       {result && result !== 'busy' && (
                         <span role="status" className={`block text-body-2-medium ${result.ok ? 'text-text-primary' : 'text-status-rose-text'}`}>{result.text}</span>
                       )}
                     </span>
-                    <Chip variant="caption" color="neutral">{d.kind === 'web' ? 'Website' : 'App'}</Chip>
-                    <Button size="small" disabled={result === 'busy'} onClick={() => test(d)}>Send test</Button>
+                    <Chip variant="caption" color={d.noToken ? 'yellow' : 'neutral'}>{d.noToken ? 'Not registered' : d.kind === 'web' ? 'Website' : 'App'}</Chip>
+                    <Button size="small" disabled={result === 'busy' || !!d.noToken} title={d.noToken ? 'No notification token registered yet' : undefined} onClick={() => test(d)}>Send test</Button>
                   </li>
                 )
               })}

@@ -98,9 +98,10 @@ export const WasherMap: React.FC = () => {
   return (
     <div className="flex w-full flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-title-1-semibold text-text-primary">Washer Map</h1>
-          <p className="text-body-regular text-text-secondary">
+        <div className="min-w-0">
+          <p className="text-caption-1-semibold uppercase tracking-[0.18em] text-text-tertiary">Partnership</p>
+          <h1 className="mt-1 text-title-1-semibold text-text-primary">Washer Map</h1>
+          <p className="mt-1 text-body-regular text-text-secondary">
             Every washer on one live map. Green = on duty, grey = off duty. Updates automatically as washers move.
           </p>
         </div>
