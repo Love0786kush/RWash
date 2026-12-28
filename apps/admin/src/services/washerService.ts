@@ -47,12 +47,13 @@ export interface SentMessage {
 }
 export interface PushDevice {
   app: 'customer' | 'partner'; id: string; name: string | null; kind: string; model: string | null
-  version: string | null; seen_at: string
+  version: string | null; seen_at: string; noToken?: boolean
 }
 export interface WasherDocument {
   id: string; staff_id: string; doc_type: string; storage_path: string; status: string
   file_name?: string | null
-  review_note: string | null; created_at: string; staff: { name: string } | null
+  review_note: string | null; created_at: string
+  staff: { name: string; phone?: string | null; city?: string | null; photo_url?: string | null } | null
 }
 export interface Withdrawal {
   id: string; staff_id: string; amount_paise: number; status: string; account_name: string | null
@@ -217,7 +218,7 @@ export const washerService = {
   },
   /** Every uploaded document, whatever its review status. */
   documents: () => rows<WasherDocument>(
-    db.from('staff_documents').select('id, staff_id, doc_type, storage_path, file_name, status, review_note, created_at, staff(name)')
+    db.from('staff_documents').select('id, staff_id, doc_type, storage_path, file_name, status, review_note, created_at, staff(name, phone, city, photo_url)')
       .order('created_at')),
   async documentUrl(path: string): Promise<string> {
     const { data, error } = await db.storage.from('staff-documents').createSignedUrl(path, 60)

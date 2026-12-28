@@ -9,6 +9,8 @@ import { Button } from '@/components/base/buttons/button'
 import { Chip } from '@/components/base/badges/chip'
 import { InputBase } from '@/components/base/input/input'
 import { Avatar } from '@/components/base/avatar/avatar'
+import { StatCards } from '@/components/application/dashboard/stat-cards'
+import { RiGroupLine, RiMoneyRupeeCircleLine, RiUserStarLine, RiWalletLine } from '@remixicon/react'
 import { DOCUMENT_NAMES, washerError, washerService, rupees, type Assignment, type OpenBooking, type Washer, type WasherDocument, type WasherLeave, type WalletBalance, type Withdrawal } from '../services/washerService'
 
 const card = 'rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
@@ -180,9 +182,10 @@ export const Washers: React.FC = () => {
   return (
     <div className="flex w-full flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-title-1-semibold text-text-primary">Washers</h1>
-          <p className="text-body-regular text-text-secondary">RWash Partner team — duty, jobs, wallet and messages in one place.</p>
+        <div className="min-w-0">
+          <p className="text-caption-1-semibold uppercase tracking-[0.18em] text-text-tertiary">Partnership</p>
+          <h1 className="mt-1 text-title-1-semibold text-text-primary">Washers</h1>
+          <p className="mt-1 text-body-regular text-text-secondary">RWash Partner team — duty, jobs, wallet and messages in one place.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => navigate('/washer-map')}>Live map</Button>
@@ -191,21 +194,12 @@ export const Washers: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3">
-        {[
-          { label: 'Total washers', value: stats.total },
-          { label: 'Active', value: stats.active },
-          { label: 'On duty now', value: stats.onDuty },
-          { label: 'Wallet payable', value: rupees(stats.walletTotal) },
-          { label: 'Pending withdrawals', value: stats.pendingWithdrawals },
-          { label: 'New washer requests', value: stats.newRequests },
-        ].map((s) => (
-          <div key={s.label} className={`${card} min-w-36 flex-1`}>
-            <span className="block text-body-2-medium text-text-secondary">{s.label}</span>
-            <span className="block text-title-2-semibold text-text-primary">{s.value}</span>
-          </div>
-        ))}
-      </div>
+      <StatCards variant="footer" columns={4} stats={[
+        { icon: RiGroupLine, label: 'Total washers', value: String(stats.total), delta: `${stats.active} active`, deltaColor: stats.active > 0 ? 'lime' : 'neutral', tone: 'blue', caption: 'Partner team size', hint: 'Total washers in the RWash Partner team.' },
+        { icon: RiUserStarLine, label: 'On duty now', value: String(stats.onDuty), delta: `${stats.offDuty} off duty`, deltaColor: 'neutral', tone: 'emerald', caption: 'Ready for jobs', hint: 'Washers currently switched on and on duty.' },
+        { icon: RiMoneyRupeeCircleLine, label: 'Wallet payable', value: rupees(stats.walletTotal), delta: `${stats.pendingWithdrawals} pending payout`, deltaColor: stats.pendingWithdrawals > 0 ? 'rose' : 'lime', tone: 'purple', caption: 'Waiting to pay washers', hint: 'Total available balance across washer wallets.' },
+        { icon: RiWalletLine, label: 'Pending withdrawals', value: String(stats.pendingWithdrawals), delta: rupees(stats.pendingAmount), deltaColor: stats.pendingWithdrawals > 0 ? 'rose' : 'lime', tone: 'orange', caption: 'Waiting your action', hint: 'Withdrawal requests not yet approved. New washer requests appear in the banner below.' },
+      ]} />
 
       {newRequests.length > 0 && (
         <section aria-label="New washer requests" className="flex flex-col gap-3">

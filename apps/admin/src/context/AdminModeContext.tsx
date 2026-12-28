@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { supabase } from '../lib/supabase'
 import { useToast } from './ToastContext'
 import { playAlert } from '../utils/audioAlert'
@@ -26,8 +27,26 @@ export const AdminModeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   })
 
   const setMode = useCallback((m: AdminMode) => {
-    setModeState(m)
-    try { localStorage.setItem(STORAGE_KEY, m) } catch { /* private mode */ }
+    const apply = () => {
+      setModeState(m)
+      try { localStorage.setItem(STORAGE_KEY, m) } catch { /* private mode */ }
+    }
+    // Dark/light mode jaisa reveal: naya mode snapshot top-left (toggle ki
+    // jagah) se gol failta hua poori screen (bottom-right tak) khulta hai.
+    // View Transitions unsupported ho ya reduced-motion ho to seedha switch.
+    const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const doc = document as unknown as { startViewTransition?: (cb: () => void) => { ready: Promise<unknown> } }
+    if (reduced || typeof doc.startViewTransition !== 'function') {
+      apply()
+      return
+    }
+    const transition = doc.startViewTransition(() => flushSync(apply))
+    transition.ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: ['circle(0% at 0% 0%)', 'circle(150% at 0% 0%)'] },
+        { duration: 550, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' },
+      )
+    }).catch(() => { /* transition skip ho gaya */ })
   }, [])
 
   const value = useMemo(() => ({ mode, setMode }), [mode, setMode])
