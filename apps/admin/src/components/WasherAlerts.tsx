@@ -16,6 +16,9 @@ export const WasherAlerts: React.FC = () => {
   const [sound, setSound] = useState(() => {
     try { return localStorage.getItem('rwash_washer_sound') === 'on' } catch { return false }
   })
+  const [stripDismissed, setStripDismissed] = useState(() => {
+    try { return sessionStorage.getItem('rwash_washer_sound_strip') === 'dismissed' } catch { return false }
+  })
   const known = useRef(new Set<string>())
 
   const load = useCallback(async () => {
@@ -53,14 +56,20 @@ export const WasherAlerts: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-2">
-      {!sound && (
+      {!sound && !stripDismissed && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-status-yellow-background px-4 py-2 text-body-medium text-status-yellow-text">
-          Washer alerts have no sound yet.
-          <Button variant="secondary" size="small" onClick={() => {
-            setSound(true)
-            try { localStorage.setItem('rwash_washer_sound', 'on') } catch { /* private mode */ }
-            playAlert()
-          }}>Turn on sound</Button>
+          <span>Washer alerts have no sound yet.</span>
+          <span className="flex shrink-0 items-center gap-2">
+            <Button variant="secondary" size="small" onClick={() => {
+              setSound(true)
+              try { localStorage.setItem('rwash_washer_sound', 'on') } catch { /* private mode */ }
+              playAlert()
+            }}>Turn on sound</Button>
+            <Button variant="ghost" size="small" aria-label="Dismiss sound reminder" onClick={() => {
+              setStripDismissed(true)
+              try { sessionStorage.setItem('rwash_washer_sound_strip', 'dismissed') } catch { /* private mode */ }
+            }}>Dismiss</Button>
+          </span>
         </div>
       )}
       {issues.map((i) => (
