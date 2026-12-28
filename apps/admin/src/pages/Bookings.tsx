@@ -4,6 +4,7 @@ import {
   RiCalendarLine,
   RiSearchLine,
   RiCheckboxCircleFill,
+  RiMapPinLine,
   RiUserLine,
   RiFileTextLine,
 } from '@remixicon/react'
@@ -46,6 +47,10 @@ interface Service {
 interface Booking {
   id: string;
   vehicle_type: string;
+  vehicle_number?: string | null;
+  vehicle_make?: string | null;
+  vehicle_model?: string | null;
+  vehicle_color?: string | null;
   booking_date: string;
   booking_time: string;
   status: 'Pending' | 'Confirmed' | 'Assigned' | 'Completed' | 'Cancelled';
@@ -56,6 +61,13 @@ interface Booking {
   services: Service | null;
   coupon_code?: string | null;
   discount_amount?: number | null;
+  price_breakdown?: {
+    list_price?: number;
+    service_discount_amount?: number;
+    coupon_discount_amount?: number;
+    total_discount?: number;
+    total?: number;
+  } | null;
   address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
@@ -68,6 +80,13 @@ const STATUS_CHIP_COLORS: Record<Booking['status'], ChipColor> = {
   Completed: 'lime',
   Cancelled: 'rose',
 }
+
+const listPriceOf = (booking: Booking) =>
+  Number(booking.price_breakdown?.list_price ?? booking.services?.price ?? 0)
+const finalPriceOf = (booking: Booking) =>
+  Number(booking.price_breakdown?.total ?? Math.max(0, listPriceOf(booking) - Number(booking.discount_amount || 0)))
+const couponDiscountOf = (booking: Booking) =>
+  Number(booking.price_breakdown?.coupon_discount_amount ?? (booking.coupon_code ? booking.discount_amount || 0 : 0))
 
 export const Bookings: React.FC = () => {
   const [bookings, setBookings] = useState<Booking[]>([])
@@ -83,9 +102,41 @@ export const Bookings: React.FC = () => {
   // Modal for detail inspection
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const [editDate, setEditDate] = useState('')
+  const [editTime, setEditTime] = useState('')
+  const [savingSchedule, setSavingSchedule] = useState(false)
+
+  // Popup khulte hi manual date/time fields booking ki current values se bharo.
+  useEffect(() => {
+    if (selectedBooking) {
+      setEditDate(selectedBooking.booking_date || '')
+      setEditTime(selectedBooking.booking_time || '')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBooking?.id])
 
   const { showToast } = useToast()
   const statusOptions = ['All', 'Pending', 'Confirmed', 'Assigned', 'Completed', 'Cancelled']
+
+  // Manual date/time change (popup se) — booking reschedule.
+  const saveSchedule = async () => {
+    if (!selectedBooking || !editDate || !editTime.trim()) return
+    setSavingSchedule(true)
+    try {
+      const { error } = await supabase
+        .from('bookings')
+        .update({ booking_date: editDate, booking_time: editTime.trim() })
+        .eq('id', selectedBooking.id)
+      if (error) throw error
+      setSelectedBooking({ ...selectedBooking, booking_date: editDate, booking_time: editTime.trim() })
+      showToast('Booking date/time updated', 'success')
+      fetchBookings(true)
+    } catch (err: any) {
+      showToast('Failed to update date/time: ' + err.message, 'error')
+    } finally {
+      setSavingSchedule(false)
+    }
+  }
 
   const fetchBookings = async (silent = false) => {
     if (!silent) setLoading(true)
@@ -559,6 +610,7 @@ export const Bookings: React.FC = () => {
         isOpen={!!selectedBooking}
         onClose={() => setSelectedBooking(null)}
         title="Booking Details"
+        size="lg"
       >
         {selectedBooking && (
           <div className="flex flex-col gap-6">
@@ -585,7 +637,11 @@ export const Bookings: React.FC = () => {
                   </p>
                   <p className="text-text-secondary">
                     <span className="me-1 text-text-tertiary">Phone:</span>
-                    {selectedBooking.customers?.phone || 'N/A'}
+                    {selectedBooking.customers?.phone ? (
+                      <a href={`tel:${selectedBooking.customers.phone}`} className="text-text-primary underline hover:text-text-secondary">
+                        {selectedBooking.customers.phone}
+                      </a>
+                    ) : 'N/A'}
                   </p>
                 </div>
               </div>
@@ -600,27 +656,32 @@ export const Bookings: React.FC = () => {
                     <span className="me-1 text-text-tertiary">Vehicle Type:</span>
                     {selectedBooking.vehicle_type}
                   </p>
-                  <p className="text-text-secondary">
-                    <span className="me-1 text-text-tertiary">Original Price:</span>
-                    {selectedBooking.services?.price ? `₹${parseFloat(selectedBooking.services.price.toString()).toFixed(2)}` : 'N/A'}
-                  </p>
-                  {selectedBooking.coupon_code && (
-                    <>
-                      <p className="text-status-rose-text">
-                        <span className="me-1 text-text-tertiary">Coupon:</span>
-                        {selectedBooking.coupon_code} (-₹{parseFloat((selectedBooking.discount_amount || 0).toString()).toFixed(2)})
-                      </p>
-                      <p className="text-status-lime-text">
-                        <span className="me-1 text-text-tertiary">Final Price:</span>
-                        ₹{parseFloat((parseFloat((selectedBooking.services?.price || 0).toString()) - parseFloat((selectedBooking.discount_amount || 0).toString())).toString()).toFixed(2)}
-                      </p>
-                    </>
-                  )}
-                  {!selectedBooking.coupon_code && (
-                    <p className="text-body-medium text-text-primary">
-                      Price: {selectedBooking.services?.price ? `₹${parseFloat(selectedBooking.services.price.toString()).toFixed(2)}` : 'N/A'}
+                  {(selectedBooking.vehicle_number || selectedBooking.vehicle_make || selectedBooking.vehicle_model) && (
+                    <p className="text-text-secondary">
+                      <span className="me-1 text-text-tertiary">Vehicle:</span>
+                      {[selectedBooking.vehicle_make, selectedBooking.vehicle_model, selectedBooking.vehicle_number].filter(Boolean).join(' · ')}
                     </p>
                   )}
+                  <p className="text-text-secondary">
+                    <span className="me-1 text-text-tertiary">Original Price:</span>
+                    ₹{listPriceOf(selectedBooking).toFixed(2)}
+                  </p>
+                  {Number(selectedBooking.price_breakdown?.service_discount_amount || 0) > 0 && (
+                    <p className="text-status-lime-text">
+                      <span className="me-1 text-text-tertiary">Service Offer:</span>
+                      -₹{Number(selectedBooking.price_breakdown?.service_discount_amount).toFixed(2)}
+                    </p>
+                  )}
+                  {selectedBooking.coupon_code && (
+                    <p className="text-status-rose-text">
+                      <span className="me-1 text-text-tertiary">Coupon:</span>
+                      {selectedBooking.coupon_code} (-₹{couponDiscountOf(selectedBooking).toFixed(2)})
+                    </p>
+                  )}
+                  <p className={Number(selectedBooking.discount_amount || 0) > 0 ? 'text-status-lime-text' : 'text-body-medium text-text-primary'}>
+                    <span className="me-1 text-text-tertiary">Final Price:</span>
+                    ₹{finalPriceOf(selectedBooking).toFixed(2)}
+                  </p>
                 </div>
               </div>
 
@@ -636,7 +697,7 @@ export const Bookings: React.FC = () => {
                   const dueMatch = notesStr.match(/Due at Doorstep:\s*₹(\d+)/)
                   const utrMatch = notesStr.match(/UTR:\s*([A-Za-z0-9]+)/)
 
-                  const paidAmt = paidMatch ? paidMatch[1] : (isPayOnService ? '99' : 'Full')
+                  const paidLabel = paidMatch ? `₹${paidMatch[1]}` : isPayOnService ? '₹99' : 'Paid in full'
                   const dueAmt = dueMatch ? dueMatch[1] : '0'
                   const utrVal = utrMatch ? utrMatch[1] : null
 
@@ -645,11 +706,11 @@ export const Bookings: React.FC = () => {
                       <div className="flex items-center justify-between gap-4">
                         <span className="text-body-medium text-text-secondary">Selected Payment Method:</span>
                         <span className="rounded-2lg border border-border-button-default bg-background-primary-default px-2.5 py-1 text-body-medium text-text-primary">
-                          {isPayOnService ? '🛡️ Pay on Service (₹99 Token Advance)' : '⚡ 100% Full Online Payment'}
+                          {isPayOnService ? 'Pay on Service (₹99 token advance)' : 'Full online payment'}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2 border-t border-border-button-default pt-2 text-text-secondary">
-                        <div>Paid Online Today: <strong className="text-body-medium tabular-nums text-status-orange-text">₹{paidAmt}</strong></div>
+                        <div>Paid Online Today: <strong className="text-body-medium tabular-nums text-status-orange-text">{paidLabel}</strong></div>
                         <div>Balance Due at Doorstep: <strong className="text-body-medium tabular-nums text-status-blue-text">₹{dueAmt}</strong></div>
                       </div>
                       {utrVal && (
@@ -667,19 +728,48 @@ export const Bookings: React.FC = () => {
                   <RiCalendarLine className="size-3.5 text-foreground-icon-secondary" aria-hidden /> Scheduling &amp; Notes
                 </h4>
                 <div className="flex flex-col gap-3 rounded-2xl border border-border-button-default bg-background-primary-default p-3 text-body-regular">
-                  <div className="flex items-center gap-6">
-                    <p className="text-text-secondary">
-                      <span className="me-1 text-text-tertiary">Date:</span>
-                      {selectedBooking.booking_date}
-                    </p>
-                    <p className="text-text-secondary">
-                      <span className="me-1 text-text-tertiary">Time:</span>
-                      {selectedBooking.booking_time}
-                    </p>
-                  </div>
+                  {['Pending', 'Confirmed', 'Accepted', 'Assigned'].includes(selectedBooking.status) ? (
+                    <div className="flex flex-wrap items-end gap-3">
+                      <label className="flex flex-col gap-1.5 text-body-medium">Booking date
+                        <input
+                          type="date"
+                          value={editDate}
+                          onChange={(e) => setEditDate(e.target.value)}
+                          className="h-11 rounded-xl border border-border-button-default bg-background-primary-default px-3.5 text-body-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1.5 text-body-medium">Booking time
+                        <input
+                          value={editTime}
+                          onChange={(e) => setEditTime(e.target.value)}
+                          placeholder="05:00 PM"
+                          aria-label="Booking time"
+                          className="h-11 w-36 rounded-xl border border-border-button-default bg-background-primary-default px-3.5 text-body-medium text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+                        />
+                      </label>
+                      <Button
+                        size="small"
+                        disabled={savingSchedule || !editDate || !editTime.trim() || (editDate === selectedBooking.booking_date && editTime.trim() === selectedBooking.booking_time)}
+                        onClick={saveSchedule}
+                      >
+                        Save date/time
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-6">
+                      <p className="text-text-secondary">
+                        <span className="me-1 text-text-tertiary">Date:</span>
+                        {selectedBooking.booking_date}
+                      </p>
+                      <p className="text-text-secondary">
+                        <span className="me-1 text-text-tertiary">Time:</span>
+                        {selectedBooking.booking_time}
+                      </p>
+                    </div>
+                  )}
                   {selectedBooking.address && (
                     <div className="border-t border-border-button-default pt-2.5">
-                      <p className="text-caption-1-semibold text-text-tertiary">doorstep address:</p>
+                      <p className="text-caption-1-semibold text-text-tertiary">Doorstep address:</p>
                       <p className="mt-1 text-body-2-medium leading-normal text-text-secondary">
                         {selectedBooking.address}
                       </p>
@@ -690,7 +780,7 @@ export const Bookings: React.FC = () => {
                           rel="noopener noreferrer"
                           className="mt-1 inline-flex items-center gap-1 text-body-2-medium text-text-primary underline hover:text-text-secondary"
                         >
-                          📍 Open in Google Maps
+                          <RiMapPinLine className="size-4" aria-hidden /> Open in Google Maps
                         </a>
                       )}
                     </div>

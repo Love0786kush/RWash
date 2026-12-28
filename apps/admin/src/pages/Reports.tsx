@@ -44,6 +44,8 @@ interface ReportData {
   revenue: number;
   customers: number;
   popularServices: PopularService[];
+  statusBreakdown: { label: string; count: number; barClass: string }[];
+  trend: { label: string; count: number; revenue: number }[];
 }
 
 type Timeframe = 'Daily' | 'Weekly' | 'Monthly' | 'Yearly'
@@ -131,6 +133,35 @@ export const Reports: React.FC = () => {
         }))
         .sort((a, b) => b.count - a.count)
 
+      // Chart data — isi report ke bookings se hi counts (koi alag query nahi).
+      let otherCount = 0
+      const byDay = new Map<string, { count: number; revenue: number }>()
+      bookings.forEach((b: any) => {
+        if (!['Completed', 'Pending', 'Cancelled'].includes(b.status)) otherCount += 1
+        const d = typeof b.booking_date === 'string' ? b.booking_date : null
+        if (d) {
+          const e = byDay.get(d) ?? { count: 0, revenue: 0 }
+          e.count += 1
+          if (b.status === 'Completed' && b.services?.price) e.revenue += parseFloat(b.services.price)
+          byDay.set(d, e)
+        }
+      })
+      const daily = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, ...v }))
+      const trend = timeframe === 'Yearly'
+        ? Object.values(daily.reduce((acc, d) => {
+            const k = d.date.slice(0, 7)
+            const cur = acc[k] ?? { label: k, count: 0, revenue: 0 }
+            cur.count += d.count; cur.revenue += d.revenue; acc[k] = cur
+            return acc
+          }, {} as Record<string, { label: string; count: number; revenue: number }>)).sort((a, b) => a.label.localeCompare(b.label))
+        : daily.map((d) => ({ label: d.date.slice(5), count: d.count, revenue: d.revenue }))
+      const statusBreakdown = [
+        { label: 'Completed', count: completedBookings, barClass: 'bg-chart-2' },
+        { label: 'Pending', count: pendingBookings, barClass: 'bg-chart-1' },
+        { label: 'Other active', count: otherCount, barClass: 'bg-chart-4' },
+        { label: 'Cancelled', count: cancelledBookings, barClass: 'bg-chart-3' },
+      ]
+
       setReportData({
         timeframe: `${timeframe} Report`,
         totalBookings,
@@ -140,6 +171,8 @@ export const Reports: React.FC = () => {
         revenue,
         customers: customerIds.size,
         popularServices,
+        statusBreakdown,
+        trend,
       })
 
     } catch (err: any) {
@@ -182,6 +215,11 @@ export const Reports: React.FC = () => {
     downloadPDF(reportData, 'RWash')
     showToast('Print window launched for PDF download', 'success')
   }
+
+  const trendMax = reportData ? Math.max(...reportData.trend.map((t) => t.count), 1) : 1
+  const trendBusiest = reportData && reportData.trend.length > 0
+    ? reportData.trend.reduce((a, b) => (b.count > a.count ? b : a))
+    : null
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -267,6 +305,65 @@ export const Reports: React.FC = () => {
                 </div>
               </section>
             ))}
+          </div>
+
+          {/* Charts — counts isi report ke bookings data se */}
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs">
+              <div>
+                <h3 className="text-title-3-semibold text-text-primary">Bookings by status</h3>
+                <p className="text-body-2-medium text-text-secondary">Share of this report range</p>
+              </div>
+              {reportData.totalBookings === 0 ? (
+                <p className="text-body-2-medium text-text-secondary">No bookings in this range.</p>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {reportData.statusBreakdown.map((s) => {
+                    const pct = Math.round((s.count / reportData.totalBookings) * 100)
+                    return (
+                      <div key={s.label}>
+                        <div className="flex items-center justify-between gap-3 text-body-2-medium">
+                          <span className="text-text-secondary">{s.label}</span>
+                          <span className="tabular-nums text-text-primary">{s.count} ({pct}%)</span>
+                        </div>
+                        <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-background-secondary-default">
+                          <div className={cx('h-full rounded-full', s.barClass)} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section className="flex flex-col gap-4 rounded-3xl border border-border-button-default bg-background-primary-default p-6 shadow-xs">
+              <div>
+                <h3 className="text-title-3-semibold text-text-primary">{timeframe === 'Yearly' ? 'Bookings by month' : 'Bookings by day'}</h3>
+                <p className="text-body-2-medium text-text-secondary">Bookings count per {timeframe === 'Yearly' ? 'month' : 'day'} in this report</p>
+              </div>
+              {reportData.trend.length === 0 ? (
+                <p className="text-body-2-medium text-text-secondary">No bookings in this range.</p>
+              ) : (
+                <>
+                  <div className="flex h-36 items-end gap-1" role="img" aria-label={`Bookings trend chart, ${reportData.trend.length} periods`}>
+                    {reportData.trend.map((d, i) => (
+                      <div key={i} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${d.label}: ${d.count} bookings`}>
+                        <div className="w-full rounded-t-md bg-chart-1" style={{ height: `${Math.max(4, (d.count / trendMax) * 100)}%` }} />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between text-body-2-medium text-text-secondary">
+                    <span>{reportData.trend[0].label}</span>
+                    <span>{reportData.trend[reportData.trend.length - 1].label}</span>
+                  </div>
+                  {trendBusiest && (
+                    <p className="text-body-2-medium text-text-secondary">
+                      Busiest: <span className="text-text-primary">{trendBusiest.label}</span> · {trendBusiest.count} bookings
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

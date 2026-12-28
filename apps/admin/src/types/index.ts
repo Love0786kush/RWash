@@ -95,6 +95,10 @@ export interface Booking {
   customer_id?: string | null
   vehicle_id?: string | null
   vehicle_type: string
+  vehicle_number?: string | null
+  vehicle_make?: string | null
+  vehicle_model?: string | null
+  vehicle_color?: string | null
   service_id?: string | null
   worker_id?: string | null
   booking_date: string

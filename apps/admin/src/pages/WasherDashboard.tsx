@@ -174,7 +174,7 @@ export const WasherDashboard: React.FC = () => {
         </div>
         {loaded && washers.length === 0 && <p className="text-body-regular text-text-secondary">No washers yet. Add the first one from the Washers page.</p>}
         <ul className="flex flex-col gap-3">
-          {washers.map((w) => (
+          {washers.slice(0, 5).map((w) => (
             <li key={w.id} className={`${card} flex flex-wrap items-center gap-3`}>
               <Avatar size="md" src={w.photo_url ?? undefined} initials={w.name.slice(0, 1).toUpperCase()} alt="" />
               <span className="min-w-48 flex-1">

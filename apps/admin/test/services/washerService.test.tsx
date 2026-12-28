@@ -6,6 +6,7 @@ import { WasherPanel } from '../../src/components/WasherPanel'
 import { WasherMoney } from '../../src/components/WasherMoney'
 import { messageState, WasherMessage } from '../../src/components/WasherMessage'
 import { Devices } from '../../src/pages/Devices'
+import { AdminModeProvider } from '../../src/context/AdminModeContext'
 
 vi.mock('../../src/lib/supabase', () => ({ supabase: {} }))
 vi.mock('../../src/context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }))
@@ -64,12 +65,22 @@ describe('Devices', () => {
     const d = (id: string, model: string, app: 'customer' | 'partner') => ({ app, id, name: 'Asha', kind: 'android', model, version: '1.0', seen_at: '2026-12-27T10:00:00Z' })
     vi.spyOn(washerService, 'devices').mockResolvedValue([d('p1', 'CPH2285', 'partner'), d('c1', 'SM-G990E', 'customer')])
     const send = vi.spyOn(washerService, 'testDevice').mockRejectedValue(new Error('UNREGISTERED'))
+    // Admin mode (default): sirf customer devices dikhte hain, washer section nahi.
     render(<Devices />)
-    await screen.findByText(/CPH2285/)
-    await userEvent.click(screen.getAllByText('Send test')[1])
+    await screen.findByText(/SM-G990E/)
+    expect(screen.queryByText(/CPH2285/)).toBeNull()
+    await userEvent.click(screen.getAllByText('Send test')[0])
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0][0].id).toBe('c1')
     expect(await screen.findByText(/app was removed/)).toBeTruthy()
+
+    // Washer mode: sirf washer (partner app) devices dikhte hain.
+    cleanup()
+    try { localStorage.setItem('rwash_admin_mode', 'washer') } catch { /* ignore */ }
+    render(<AdminModeProvider><Devices /></AdminModeProvider>)
+    await screen.findByText(/CPH2285/)
+    expect(screen.queryByText(/SM-G990E/)).toBeNull()
+    try { localStorage.removeItem('rwash_admin_mode') } catch { /* ignore */ }
   })
 })
 
