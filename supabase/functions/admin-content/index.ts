@@ -33,6 +33,17 @@ function cleanPatch(a: any): Record<string, unknown> {
   return out;
 }
 
+// deno-lint-ignore no-explicit-any
+function cleanBannerPatch(a: any): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if ('title' in a) out.title = String(a.title ?? '').trim().slice(0, 200) || null;
+  if ('image_url' in a) out.image_url = String(a.image_url ?? '');
+  if ('is_visible' in a) out.is_visible = a.is_visible !== false;
+  if ('coupon_code' in a) out.coupon_code = a.coupon_code ? String(a.coupon_code).trim().toUpperCase().slice(0, 20) : null;
+  if ('redirect_url' in a) out.redirect_url = a.redirect_url ? String(a.redirect_url) : null;
+  return out;
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Vary: 'Origin' };
@@ -77,6 +88,25 @@ Deno.serve(async (req) => {
     const { error } = await db.from('ads').delete().eq('id', id);
     if (error) { console.error('admin-content delete failed', error.code); return reply(500, { error: 'DELETE_FAILED' }); }
     return reply(200, { ok: true });
+  }
+  if (action === 'banner-create' || action === 'banner-update' || action === 'banner-delete') {
+    if (action === 'banner-delete') {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return reply(400, { error: 'BAD_AD' });
+      const { error } = await db.from('banners').delete().eq('id', id);
+      if (error) { console.error('admin-content banner delete failed', error.code); return reply(500, { error: 'DELETE_FAILED' }); }
+      return reply(200, { ok: true });
+    }
+    const patch = cleanBannerPatch(body?.banner ?? {});
+    if (action === 'banner-create') {
+      if (!patch.image_url) return reply(400, { error: 'BAD_AD' });
+      const { data, error } = await db.from('banners').insert([patch]).select('*').single();
+      if (error) { console.error('admin-content banner create failed', error.code); return reply(500, { error: 'SAVE_FAILED' }); }
+      return reply(200, { banner: data });
+    }
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return reply(400, { error: 'BAD_AD' });
+    const { data, error } = await db.from('banners').update(patch).eq('id', id).select('*').single();
+    if (error) { console.error('admin-content banner update failed', error.code); return reply(500, { error: 'SAVE_FAILED' }); }
+    return reply(200, { banner: data });
   }
   return reply(400, { error: 'BAD_AD' });
 });

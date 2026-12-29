@@ -3,8 +3,6 @@ import {
   RiAddLine,
   RiCloseLine,
   RiDeleteBin6Line,
-  RiEyeLine,
-  RiEyeOffLine,
   RiImageLine,
   RiLink,
   RiPencilLine,
@@ -51,6 +49,23 @@ const CLIENT_PAGES = [
 ]
 
 const UPLOAD_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'] as const
+
+const BANNER_ERROR_TEXT: Record<string, string> = {
+  NOT_ALLOWED: 'Only office staff can do this.',
+  BAD_AD: 'Banner details are not valid.',
+  SAVE_FAILED: 'Failed to save banner. Please try again.',
+  DELETE_FAILED: 'Failed to delete banner. Please try again.',
+}
+
+// Mutations edge function (admin-content) se — direct REST writes kuch
+// browsers me ad-blocker rok deta hai (URL me banner match hota hai).
+async function mutateBanner(body: Record<string, unknown>): Promise<void> {
+  const { error } = await supabase.functions.invoke('admin-content', { body })
+  if (!error) return
+  const answer = await (error as { context?: Response }).context?.json?.().catch(() => null)
+  const code = (answer as { error?: string } | null)?.error ?? ''
+  throw new Error(BANNER_ERROR_TEXT[code] ?? error.message)
+}
 
 export const Banners: React.FC = () => {
   const [banners, setBanners] = useState<BannerItem[]>([])
@@ -227,19 +242,10 @@ export const Banners: React.FC = () => {
 
     try {
       if (currentBanner) {
-        const { error } = await supabase
-          .from('banners')
-          .update(bannerData)
-          .eq('id', currentBanner.id)
-
-        if (error) throw error
+        await mutateBanner({ action: 'banner-update', id: currentBanner.id, banner: bannerData })
         showToast('Banner updated successfully', 'success')
       } else {
-        const { error } = await supabase
-          .from('banners')
-          .insert([bannerData])
-
-        if (error) throw error
+        await mutateBanner({ action: 'banner-create', banner: bannerData })
         showToast('Banner created successfully', 'success')
       }
       setIsFormOpen(false)
@@ -253,12 +259,7 @@ export const Banners: React.FC = () => {
 
   const toggleVisibility = async (id: string, currentVal: boolean) => {
     try {
-      const { error } = await supabase
-        .from('banners')
-        .update({ is_visible: !currentVal })
-        .eq('id', id)
-
-      if (error) throw error
+      await mutateBanner({ action: 'banner-update', id, banner: { is_visible: !currentVal } })
 
       setBanners((prev) =>
         prev.map((b) => (b.id === id ? { ...b, is_visible: !currentVal } : b))
@@ -310,22 +311,7 @@ export const Banners: React.FC = () => {
     if (!bannerToDelete) return
     setSubmitting(true)
     try {
-      const { data, error } = await supabase
-        .from('banners')
-        .delete()
-        .eq('id', bannerToDelete.id)
-        .select()
-
-      if (error) throw error
-
-      if (!data || data.length === 0) {
-        const { error: retryError } = await supabase
-          .from('banners')
-          .delete()
-          .match({ id: bannerToDelete.id })
-        
-        if (retryError) throw retryError
-      }
+      await mutateBanner({ action: 'banner-delete', id: bannerToDelete.id })
 
       let storageError = false
       try {
@@ -350,14 +336,19 @@ export const Banners: React.FC = () => {
     }
   }
 
+  const visibleCount = banners.filter((b) => b.is_visible).length
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between animate-fade-in">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-title-1-semibold text-text-primary">Banner Management</h1>
-          <p className="text-body-2-regular text-text-secondary">Upload banners with coupon codes & page redirects.</p>
+        <div className="min-w-0">
+          <p className="text-caption-1-semibold uppercase tracking-[0.18em] text-text-tertiary">Marketing</p>
+          <h1 className="mt-1 text-title-1-semibold text-text-primary">Banners</h1>
+          <p className="mt-1 text-body-regular text-text-secondary">
+            {banners.length} banners · {visibleCount} live — coupon codes and click redirects included.
+          </p>
         </div>
-        <Button leadingIcon={RiAddLine} onClick={openAddModal}>Upload Banner</Button>
+        <Button leadingIcon={RiAddLine} onClick={openAddModal}>Add Banner</Button>
       </div>
 
       {loading ? (
@@ -376,15 +367,16 @@ export const Banners: React.FC = () => {
           <p className="mx-auto mt-1 max-w-xs text-body-2-regular text-text-tertiary">
             Upload banners to highlight promotions, coupons or page links.
           </p>
+          <Button leadingIcon={RiAddLine} onClick={openAddModal} className="mt-4">Add your first banner</Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {banners.map((banner) => (
             <div
               key={banner.id}
               className="flex flex-col overflow-hidden rounded-3xl border border-border-button-default bg-background-primary-default shadow-xs transition-shadow hover:shadow-md"
             >
-              <div className="relative flex h-48 items-center justify-center overflow-hidden border-b border-separator-border bg-background-secondary-default">
+              <div className="relative aspect-video w-full overflow-hidden bg-background-secondary-default">
                 <img
                   src={banner.image_url}
                   alt={banner.title || 'Banner'}
@@ -398,44 +390,35 @@ export const Banners: React.FC = () => {
                   color={banner.is_visible ? 'lime' : 'neutral'}
                   className="absolute start-4 top-4"
                 >
-                  {banner.is_visible ? 'Active' : 'Disabled'}
+                  {banner.is_visible ? 'Live' : 'Band'}
                 </Chip>
-                {/* Coupon badge */}
-                {banner.coupon_code && (
-                  <Chip variant="caption" color="orange" className="absolute end-4 top-4">
-                    🏷️ {banner.coupon_code}
-                  </Chip>
-                )}
               </div>
 
               <div className="flex flex-col gap-2 bg-background-primary-default p-4">
                 {/* Title + meta */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <h4 className="truncate text-body-medium text-text-primary">
+                    <h4 className="truncate text-body-medium font-semibold text-text-primary">
                       {banner.title || 'Banner Image'}
                     </h4>
                     <p className="mt-0.5 text-caption-1-regular text-text-tertiary">
                       Added {new Date(banner.created_at).toLocaleDateString()}
                     </p>
                   </div>
-                  <div className="flex shrink-0 gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button variant="secondary" size="small" onClick={() => toggleVisibility(banner.id, banner.is_visible)}>
+                      {banner.is_visible ? 'Disable' : 'Activate'}
+                    </Button>
                     <IconButton
                       icon={RiPencilLine}
                       size="small"
-                      aria-label="Edit banner"
+                      aria-label={`Edit ${banner.title || 'banner'}`}
                       onClick={() => openEditModal(banner)}
-                    />
-                    <IconButton
-                      icon={banner.is_visible ? RiEyeOffLine : RiEyeLine}
-                      size="small"
-                      aria-label={banner.is_visible ? 'Disable banner' : 'Enable banner'}
-                      onClick={() => toggleVisibility(banner.id, banner.is_visible)}
                     />
                     <IconButton
                       icon={RiDeleteBin6Line}
                       size="small"
-                      aria-label="Delete banner"
+                      aria-label={`Delete ${banner.title || 'banner'}`}
                       onClick={() => triggerDelete(banner)}
                       className="text-text-error-primary"
                     />
@@ -467,12 +450,12 @@ export const Banners: React.FC = () => {
       )}
 
       {/* Upload/Edit Modal */}
-      <Modal isOpen={isFormOpen} onClose={() => setIsFormOpen(false)} title={currentBanner ? 'Edit Banner' : 'Upload Banner'}>
+      <Modal isOpen={isFormOpen} onClose={() => setIsFormOpen(false)} title={currentBanner ? 'Edit Banner' : 'Add Banner'} size="lg">
         <form onSubmit={handleFormSubmit} className="flex flex-col gap-5">
           {/* Size Guide */}
           <div className="flex flex-col gap-1.5 rounded-2xl border border-border-button-default bg-background-secondary-default p-4">
             <div className="flex items-center gap-2 text-body-2-semibold uppercase tracking-wide text-text-secondary">
-              <span>📐 Recommended Banner Size:</span>
+              <span>Recommended banner size:</span>
             </div>
             <p className="text-body-2-regular text-text-secondary">
               • <strong>1920 × 1080 px</strong> or <strong>1600 × 900 px</strong> (16:9 Aspect Ratio)
@@ -518,7 +501,7 @@ export const Banners: React.FC = () => {
           {/* Coupon Code */}
           <div className="flex flex-col gap-1">
             <Input
-              label="🏷️ Coupon Code (optional)"
+              label="Coupon Code (optional)"
               value={couponCode}
               onChange={(value) => setCouponCode(value.toUpperCase())}
               placeholder="e.g. WASH20, MONSOON50"
@@ -531,7 +514,7 @@ export const Banners: React.FC = () => {
           {/* Redirect Page */}
           <div className="flex flex-col gap-2">
             <Select
-              label="🔗 On-Click Redirect Page (optional)"
+              label="On-click redirect page (optional)"
               selectedKey={redirectPage}
               onSelectionChange={(key) => setRedirectPage(String(key ?? '/'))}
               className="w-full"
