@@ -247,9 +247,33 @@ export const washerService = {
     if (staffId) q = q.eq('staff_id', staffId)
     return rows<WalletTx>(q)
   },
-  /** Live washer locations (admin read policy on washer_locations). */
-  locations: () => rows<WasherLocation>(
-    db.from('washer_locations').select('washer_id, lat, lng, accuracy_m, battery, moving, updated_at, staff(name, phone, on_duty)')),
+  /**
+   * Live washer locations pehle; jinki live row nahi hai unke liye staff
+   * record ki last-known location (lat/lng jo partner app login par save
+   * hota hai) fallback — warna map khaali dikhta tha kyunki
+   * washer_locations me aksar koi row hoti hi nahi.
+   */
+  locations: async (): Promise<WasherLocation[]> => {
+    const live = await rows<WasherLocation>(
+      db.from('washer_locations').select('washer_id, lat, lng, accuracy_m, battery, moving, updated_at, staff(name, phone, on_duty)'))
+    const liveIds = new Set(live.map((l) => l.washer_id))
+    const staffRows = await rows<{ id: string; name: string; phone: string | null; on_duty: boolean; latitude: number | null; longitude: number | null; battery_percent: number | null; last_seen_at: string | null }>(
+      db.from('staff').select('id, name, phone, on_duty, latitude, longitude, battery_percent, last_seen_at')
+        .eq('role', 'washer').eq('is_active', true).not('latitude', 'is', null).not('longitude', 'is', null))
+    const fallback: WasherLocation[] = staffRows
+      .filter((s) => !liveIds.has(s.id))
+      .map((s) => ({
+        washer_id: s.id,
+        lat: Number(s.latitude),
+        lng: Number(s.longitude),
+        accuracy_m: null,
+        battery: s.battery_percent,
+        moving: false,
+        updated_at: s.last_seen_at ?? new Date().toISOString(),
+        staff: { name: s.name, phone: s.phone, on_duty: s.on_duty },
+      }))
+    return [...live, ...fallback]
+  },
   /** All assignments with booking + washer names, newest first. */
   assignments: () => rows<Assignment>(
     db.from('job_assignments')

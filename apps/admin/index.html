@@ -23,7 +23,7 @@
       (function () {
         try {
           var r = document.documentElement;
-          r.classList.remove('dark');
+          try { if (localStorage.getItem('boardui:theme') === 'dark') r.classList.add('dark'); } catch (e) {}
           localStorage.removeItem('theme');
           var raw = localStorage.getItem('rwash_theme_config');
           var cfg = raw ? JSON.parse(raw) : null;

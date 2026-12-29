@@ -18,6 +18,7 @@ import { IconButton } from '@/components/base/buttons/icon-button'
 import { Counter } from '@/components/base/badges/counter'
 import { Chip, type ChipColor } from '@/components/base/badges/chip'
 import { SegmentedControl, SegmentedControlItem } from '@/components/base/segmented-control/segmented-control'
+import { ThemeToggle } from '@/components/application/theme/theme-toggle'
 import {
   Dropdown,
   DropdownTrigger,
@@ -418,6 +419,9 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
                 <span className="hidden md:inline">App</span>
               </SegmentedControlItem>
             </SegmentedControl>
+
+            {/* Light / Dark mode toggle (gol reveal effect ke saath) */}
+            <ThemeToggle appearance="segmented" size="small" />
 
             {/* Notification Bell Dropdown */}
             <Dropdown isOpen={showDropdown} onOpenChange={setShowDropdown}>
