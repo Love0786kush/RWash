@@ -28,7 +28,7 @@ export interface WalletBalance { staff_id: string; available_paise: number; earn
 export interface WalletTx { id: string; staff_id: string; job_id: string | null; booking_id: string | null; type: string; amount_paise: number; status: string; note: string | null; created_at: string; staff: { name: string } | null }
 export interface WasherLocation {
   washer_id: string; lat: number; lng: number; accuracy_m: number | null; battery: number | null; moving: boolean; updated_at: string
-  staff: { name: string; phone: string | null; on_duty: boolean } | null
+  staff: { name: string; phone: string | null; on_duty: boolean; photo_url?: string | null } | null
 }
 export interface Assignment {
   booking_id: string; washer_id: string; stage: string; arrived_at: string | null; created_at: string; updated_at: string
@@ -255,10 +255,10 @@ export const washerService = {
    */
   locations: async (): Promise<WasherLocation[]> => {
     const live = await rows<WasherLocation>(
-      db.from('washer_locations').select('washer_id, lat, lng, accuracy_m, battery, moving, updated_at, staff(name, phone, on_duty)'))
+      db.from('washer_locations').select('washer_id, lat, lng, accuracy_m, battery, moving, updated_at, staff(name, phone, on_duty, photo_url)'))
     const liveIds = new Set(live.map((l) => l.washer_id))
-    const staffRows = await rows<{ id: string; name: string; phone: string | null; on_duty: boolean; latitude: number | null; longitude: number | null; battery_percent: number | null; last_seen_at: string | null }>(
-      db.from('staff').select('id, name, phone, on_duty, latitude, longitude, battery_percent, last_seen_at')
+    const staffRows = await rows<{ id: string; name: string; phone: string | null; on_duty: boolean; photo_url: string | null; latitude: number | null; longitude: number | null; battery_percent: number | null; last_seen_at: string | null }>(
+      db.from('staff').select('id, name, phone, on_duty, photo_url, latitude, longitude, battery_percent, last_seen_at')
         .eq('role', 'washer').eq('is_active', true).not('latitude', 'is', null).not('longitude', 'is', null))
     const fallback: WasherLocation[] = staffRows
       .filter((s) => !liveIds.has(s.id))
@@ -270,9 +270,25 @@ export const washerService = {
         battery: s.battery_percent,
         moving: false,
         updated_at: s.last_seen_at ?? new Date().toISOString(),
-        staff: { name: s.name, phone: s.phone, on_duty: s.on_duty },
+        staff: { name: s.name, phone: s.phone, on_duty: s.on_duty, photo_url: s.photo_url },
       }))
-    return [...live, ...fallback]
+    const merged = [...live, ...fallback]
+    // Photo nahi hai to profile_photo document se signed URL lo (map character ke liye).
+    const missingPhoto = merged.filter((l) => l.staff && !l.staff.photo_url)
+    if (missingPhoto.length > 0) {
+      const { data: docRows } = await db.from('staff_documents').select('staff_id, storage_path').eq('doc_type', 'profile_photo').neq('status', 'rejected').order('created_at', { ascending: false })
+      const firstByStaff = new Map<string, string>()
+      for (const r of (docRows ?? []) as { staff_id: string; storage_path: string }[]) {
+        if (!firstByStaff.has(r.staff_id)) firstByStaff.set(r.staff_id, r.storage_path)
+      }
+      await Promise.all(missingPhoto.map(async (l) => {
+        const path = firstByStaff.get(l.washer_id)
+        if (!path || !l.staff) return
+        const { data } = await db.storage.from('staff-documents').createSignedUrl(path, 3600)
+        if (data?.signedUrl) l.staff.photo_url = data.signedUrl
+      }))
+    }
+    return merged
   },
   /** All assignments with booking + washer names, newest first. */
   assignments: () => rows<Assignment>(

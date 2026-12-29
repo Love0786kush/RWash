@@ -86,7 +86,7 @@ const ProtectedLayout: React.FC = () => {
           />
         )}
         <Header onMenuClick={() => setSidebarOpen(true)} />
-        <main className="flex-1 bg-background-full px-3 py-3 sm:px-4 sm:py-4 lg:px-6 lg:py-5" style={{ backgroundColor: 'var(--theme-bg)' }}>
+        <main className="flex-1 bg-background-full px-4 py-4 sm:px-5 sm:py-5 lg:px-8 lg:py-6" style={{ backgroundColor: 'var(--theme-bg)' }}>
           <div className="mx-auto w-full max-w-[1600px] space-y-4 font-sans">
             <WasherAlerts /><LiveAdminAlerts />
             {/* Section change bina full-page refresh: layout/sidebar wahi

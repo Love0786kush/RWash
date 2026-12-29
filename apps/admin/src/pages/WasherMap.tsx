@@ -7,14 +7,18 @@ import { washerError, washerService, type WasherLocation } from '../services/was
 
 const card = 'rounded-3xl border border-border-button-default bg-background-primary-default p-4 shadow-xs'
 
-function markerIcon(name: string, onDuty: boolean) {
+function markerIcon(name: string, onDuty: boolean, photoUrl?: string | null) {
   const initial = (name || 'W').slice(0, 1).toUpperCase()
   const bg = onDuty ? '#16a34a' : '#64748b'
+  const dot = `<span style="position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:9999px;background:${bg};border:2px solid #ffffff;box-shadow:0 1px 4px rgba(0,0,0,0.35)"></span>`
+  const inner = photoUrl
+    ? `<img src="${photoUrl}" alt="" style="width:38px;height:38px;border-radius:9999px;object-fit:cover;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);display:block" />`
+    : `<span style="display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:9999px;background:${bg};color:#fff;font-weight:800;font-size:15px;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35)">${initial}</span>`
   return L.divIcon({
     className: '',
-    html: `<div style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:${bg};color:#fff;font-weight:800;font-size:13px;border:2px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35)">${initial}</div>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
+    html: `<div style="position:relative;width:38px;height:38px">${inner}${dot}</div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
   })
 }
 
@@ -70,14 +74,15 @@ export const WasherMap: React.FC = () => {
     for (const loc of locations) {
       seen.add(loc.washer_id)
       const name = loc.staff?.name ?? 'Washer'
-      const popup = `<strong>${name}</strong><br/>${loc.staff?.phone ?? ''}<br/>${accuracyLine(loc)}`
+      const photo = loc.staff?.photo_url
+      const popup = `${photo ? `<img src="${photo}" alt="" style="width:44px;height:44px;border-radius:9999px;object-fit:cover;float:left;margin-right:8px" />` : ''}<strong>${name}</strong><br/>${loc.staff?.phone ?? ''}<br/>${accuracyLine(loc)}`
       const existing = markersRef.current.get(loc.washer_id)
       if (existing) {
         existing.setLatLng([loc.lat, loc.lng])
-        existing.setIcon(markerIcon(name, Boolean(loc.staff?.on_duty)))
+        existing.setIcon(markerIcon(name, Boolean(loc.staff?.on_duty), loc.staff?.photo_url))
         existing.getPopup()?.setContent(popup)
       } else {
-        const marker = L.marker([loc.lat, loc.lng], { icon: markerIcon(name, Boolean(loc.staff?.on_duty)) })
+        const marker = L.marker([loc.lat, loc.lng], { icon: markerIcon(name, Boolean(loc.staff?.on_duty), loc.staff?.photo_url) })
           .bindPopup(popup)
           .addTo(map)
         markersRef.current.set(loc.washer_id, marker)
@@ -114,7 +119,7 @@ export const WasherMap: React.FC = () => {
         </div>
       )}
 
-      <div ref={mapDivRef} className="h-[460px] w-full overflow-hidden rounded-2lg border border-border-button-default" />
+      <div ref={mapDivRef} className="h-[460px] w-full overflow-hidden rounded-3xl border border-border-button-default" />
 
       <div className="flex flex-col gap-3">
         <h2 className="text-title-3-semibold text-text-primary">Washers on map ({locations?.length ?? 0})</h2>

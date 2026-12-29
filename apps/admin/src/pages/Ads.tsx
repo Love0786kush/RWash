@@ -40,6 +40,23 @@ const PLACEMENT_LABELS: Record<Placement, string> = {
   banner: 'Banner Section',
 }
 
+const AD_ERROR_TEXT: Record<string, string> = {
+  NOT_ALLOWED: 'Only office staff can do this.',
+  BAD_AD: 'Ad details are not valid.',
+  SAVE_FAILED: 'Failed to save ad. Please try again.',
+  DELETE_FAILED: 'Failed to delete ad. Please try again.',
+}
+
+// Mutations edge function (admin-content) se: direct REST /ads writes kuch
+// browser ad-blockers rok dete hain (URL me "ads" match hota hai).
+async function mutateAd(body: Record<string, unknown>): Promise<void> {
+  const { error } = await supabase.functions.invoke('admin-content', { body })
+  if (!error) return
+  const answer = await (error as { context?: Response }).context?.json?.().catch(() => null)
+  const code = (answer as { error?: string } | null)?.error ?? ''
+  throw new Error(AD_ERROR_TEXT[code] ?? error.message)
+}
+
 export const Ads: React.FC = () => {
   const [ads, setAds] = useState<Ad[]>([])
   const [loading, setLoading] = useState(true)
@@ -193,12 +210,10 @@ export const Ads: React.FC = () => {
     }
     try {
       if (currentAd) {
-        const { error } = await supabase.from('ads').update(payload).eq('id', currentAd.id)
-        if (error) throw error
+        await mutateAd({ action: 'update', id: currentAd.id, ad: payload })
         showToast('Ad updated successfully', 'success')
       } else {
-        const { error } = await supabase.from('ads').insert([payload])
-        if (error) throw error
+        await mutateAd({ action: 'create', ad: payload })
         showToast('Ad live! Website par dikhega.', 'success')
       }
       setIsFormOpen(false)
@@ -213,11 +228,7 @@ export const Ads: React.FC = () => {
   const toggleActive = async (ad: Ad) => {
     setBusyId(ad.id)
     try {
-      const { error } = await supabase
-        .from('ads')
-        .update({ is_active: !ad.is_active, updated_at: new Date().toISOString() })
-        .eq('id', ad.id)
-      if (error) throw error
+      await mutateAd({ action: 'update', id: ad.id, ad: { is_active: !ad.is_active } })
       showToast(ad.is_active ? 'Ad band kar diya' : 'Ad live kar diya', 'success')
       fetchAds()
     } catch (err: any) {
@@ -236,8 +247,7 @@ export const Ads: React.FC = () => {
     if (!adToDelete) return
     setSubmitting(true)
     try {
-      const { error } = await supabase.from('ads').delete().eq('id', adToDelete.id)
-      if (error) throw error
+      await mutateAd({ action: 'delete', id: adToDelete.id })
       if (adToDelete.type === 'image') {
         removeStoredFile(adToDelete.image_url, 'rwash-images').catch(() => { /* best effort */ })
       } else if (adToDelete.provider === 'supabase') {
