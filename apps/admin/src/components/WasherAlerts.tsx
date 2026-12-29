@@ -20,11 +20,21 @@ export const WasherAlerts: React.FC = () => {
     try { return sessionStorage.getItem('rwash_washer_sound_strip') === 'dismissed' } catch { return false }
   })
   const known = useRef(new Set<string>())
+  const lastSig = useRef('')
 
   const load = useCallback(async () => {
     try {
       const [i, o] = await Promise.all([washerService.openIssues(), washerService.recentOffers()])
-      setIssues(i); setOffers(failedOffers(o))
+      const failed = failedOffers(o)
+      // Same alerts par dobara state mat set karo — 30s poll par bhi
+      // screen refresh/flicker nahi hoga, sirf asal change par update hoga.
+      const sig = JSON.stringify([
+        i.map((x) => `${x.id}:${x.kind}`),
+        failed.map((x) => `${x.id}:${x.status}:${x.expires_at}`),
+      ])
+      if (sig === lastSig.current) return
+      lastSig.current = sig
+      setIssues(i); setOffers(failed)
     } catch {
       // The last known alerts stay on screen; the next change or minute loads again.
     }
