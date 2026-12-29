@@ -152,7 +152,7 @@ export const Ads: React.FC = () => {
       if (error) throw error
       const { data } = supabase.storage.from('rwash-images').getPublicUrl(filePath)
       setImageUrl(data.publicUrl)
-      showToast('Image upload ho gaya! Ab Save dabao.', 'success')
+      showToast('Image uploaded! Now press Save.', 'success')
     } catch (err: any) {
       showToast('Image upload failed: ' + err.message, 'error')
     } finally {
@@ -173,7 +173,7 @@ export const Ads: React.FC = () => {
       const { data } = supabase.storage.from('rwash-videos').getPublicUrl(filePath)
       setVideoUrl(data.publicUrl)
       setCloudflareUrl('')
-      showToast('Video upload ho gaya! Ab Save dabao.', 'success')
+      showToast('Video uploaded! Now press Save.', 'success')
     } catch (err: any) {
       showToast('Video upload failed: ' + err.message, 'error')
     } finally {
@@ -189,11 +189,11 @@ export const Ads: React.FC = () => {
       return
     }
     if (type === 'image' && !imageUrl.trim()) {
-      showToast('Pehle image upload karo', 'warning')
+      showToast('Upload an image first', 'warning')
       return
     }
     if (type === 'video' && !cf && !videoUrl.trim()) {
-      showToast('Video upload karo ya Cloudflare link paste karo', 'warning')
+      showToast('Upload a video or paste a Cloudflare link', 'warning')
       return
     }
     setSubmitting(true)
@@ -215,7 +215,7 @@ export const Ads: React.FC = () => {
         showToast('Ad updated successfully', 'success')
       } else {
         await mutateAd({ action: 'create', ad: payload })
-        showToast('Ad live! Website par dikhega.', 'success')
+        showToast('Ad is now live on the website.', 'success')
       }
       setIsFormOpen(false)
       fetchAds()
@@ -230,7 +230,7 @@ export const Ads: React.FC = () => {
     setBusyId(ad.id)
     try {
       await mutateAd({ action: 'update', id: ad.id, ad: { is_active: !ad.is_active } })
-      showToast(ad.is_active ? 'Ad band kar diya' : 'Ad live kar diya', 'success')
+      showToast(ad.is_active ? 'Ad disabled' : 'Ad is now live', 'success')
       fetchAds()
     } catch (err: any) {
       showToast('Failed: ' + err.message, 'error')
@@ -274,7 +274,7 @@ export const Ads: React.FC = () => {
         <div className="flex flex-col gap-1">
           <h1 className="text-title-1-semibold text-text-primary">Ads</h1>
           <p className="text-body-2-regular text-text-secondary">
-            Popup, home aur service cards wale image/video ads — sab yahan se manage hoga.
+            Popup, home and service-card image/video ads — manage them all from here.
           </p>
         </div>
         <Button leadingIcon={RiAddLine} onClick={openAddModal}>Add Ad</Button>
@@ -287,9 +287,9 @@ export const Ads: React.FC = () => {
       ) : ads.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-3xl border border-border-button-default bg-background-primary-default p-10 text-center">
           <RiMegaphoneLine className="size-10 text-text-tertiary" aria-hidden />
-          <p className="text-body-medium text-text-primary">Abhi koi ad nahi hai</p>
+          <p className="text-body-medium text-text-primary">No ads yet</p>
           <p className="max-w-md text-body-2-regular text-text-secondary">
-            Image ya video ad banao — popup me, home section me, ya service cards ke beech dikhega.
+            Create an image or video ad — it will show in the popup, home section, or between service cards.
           </p>
           <Button leadingIcon={RiAddLine} onClick={openAddModal}>Add your first ad</Button>
         </div>
@@ -330,7 +330,7 @@ export const Ads: React.FC = () => {
                     )}
                   >
                     <span className={cx('size-2 rounded-full', ad.is_active ? 'bg-accent-500' : 'bg-text-tertiary')} aria-hidden />
-                    {ad.is_active ? 'Live' : 'Band'}
+                    {ad.is_active ? 'Live' : 'Disabled'}
                   </span>
                 </div>
                 <p className="truncate text-caption-1-regular text-text-tertiary">
@@ -342,7 +342,7 @@ export const Ads: React.FC = () => {
                     disabled={busyId === ad.id}
                     onClick={() => toggleActive(ad)}
                   >
-                    {ad.is_active ? 'Band karo' : 'Live karo'}
+                    {ad.is_active ? 'Disable' : 'Activate'}
                   </Button>
                   <span className="flex-1" />
                   <IconButton icon={RiPencilLine} size="small" aria-label={`Edit ${ad.title}`} onClick={() => openEditModal(ad)} />
@@ -384,7 +384,7 @@ export const Ads: React.FC = () => {
 
           {/* Placement */}
           <div className="flex flex-col gap-2">
-            <p className="text-body-medium text-text-primary">Kahan dikhega?</p>
+            <p className="text-body-medium text-text-primary">Where will it show?</p>
             <div className="flex flex-wrap gap-2">
               {(Object.keys(PLACEMENT_LABELS) as Placement[]).map((p) => (
                 <Button
@@ -405,7 +405,7 @@ export const Ads: React.FC = () => {
           {/* Media */}
           {type === 'image' ? (
             <div className="flex flex-col gap-3">
-              <p className="text-body-medium text-text-primary">Ad image upload karo (JPG/PNG/WEBP)</p>
+              <p className="text-body-medium text-text-primary">Upload ad image (JPG/PNG/WEBP)</p>
               <FileUpload
                 allowedExtensions={IMAGE_EXTENSIONS}
                 maxBytes={10 * 1024 * 1024}
@@ -414,7 +414,7 @@ export const Ads: React.FC = () => {
               {uploadingFile && (
                 <div className="flex items-center gap-2">
                   <Spinner size="small" />
-                  <span className="text-body-2-regular text-text-secondary">Upload ho raha hai…</span>
+                  <span className="text-body-2-regular text-text-secondary">Uploading…</span>
                 </div>
               )}
               {imageUrl && (
@@ -425,7 +425,7 @@ export const Ads: React.FC = () => {
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              <p className="text-body-medium text-text-primary">Video file upload karo (MP4/MOV/WEBM, max 50MB)</p>
+              <p className="text-body-medium text-text-primary">Upload video file (MP4/MOV/WEBM, max 50MB)</p>
               <FileUpload
                 allowedExtensions={VIDEO_EXTENSIONS}
                 maxBytes={MAX_VIDEO_BYTES}
@@ -434,11 +434,11 @@ export const Ads: React.FC = () => {
               {uploadingFile && (
                 <div className="flex items-center gap-2">
                   <Spinner size="small" />
-                  <span className="text-body-2-regular text-text-secondary">Upload ho raha hai…</span>
+                  <span className="text-body-2-regular text-text-secondary">Uploading…</span>
                 </div>
               )}
               <Input
-                label="Ya Cloudflare Stream link paste karo (optional)"
+                label="Or paste a Cloudflare Stream link (optional)"
                 value={cloudflareUrl}
                 onChange={setCloudflareUrl}
                 placeholder="https://customer-xxxx.cloudflarestream.com/<id>/iframe"
@@ -481,7 +481,7 @@ export const Ads: React.FC = () => {
       <ConfirmDialog
         isOpen={isConfirmOpen}
         title="Delete Ad?"
-        message={`"${adToDelete?.title}" delete ho jayega aur website/app me dikhna band ho jayega.`}
+        message={`"${adToDelete?.title}" will be deleted and will stop showing on the website/app.`}
         onConfirm={handleDelete}
         onCancel={() => { setIsConfirmOpen(false); setAdToDelete(null) }}
         isLoading={submitting}
