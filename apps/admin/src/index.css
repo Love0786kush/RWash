@@ -403,5 +403,27 @@ html.dark .chart-empty {
   --color-button-ghost-foreground: var(--theme-p);
 }
 
+/* Dark mode: base theme vars ko unke dark counterparts par flip karo.
+   Saare --color-* tokens isi --theme-* set se bante hain, isliye poora UI
+   (components, cards, sidebar, header) ek saath dark ho jata hai.
+   !important isliye: index.html ka paint script light vars ko <html> par
+   inline set karta hai, inline ko stylesheet !important hi hara sakta hai. */
+html.dark {
+  --theme-p: var(--theme-dp) !important;
+  --theme-bg: var(--theme-dbg) !important;
+  --theme-card: var(--theme-dcard) !important;
+  --theme-border: var(--theme-dborder) !important;
+  --theme-text: var(--theme-dtext) !important;
+  --theme-text2: var(--theme-dtext2) !important;
+  --theme-accent: var(--theme-daccent) !important;
+  --theme-btn: var(--theme-dbtn) !important;
+  --theme-btn-text: var(--theme-don-primary) !important;
+  --theme-header-bg: var(--theme-dheader-bg, var(--theme-dcard)) !important;
+  --theme-sidebar-bg: var(--theme-dsidebar-bg, var(--theme-dbg)) !important;
+}
+html.dark #rwash-splash { background: #0B1220; }
+html.dark #rwash-splash .txt { color: #E5E7EB; }
+html.dark #rwash-splash .ring { border-color: #1E293B; border-top-color: #64B5F6; }
+
 
 

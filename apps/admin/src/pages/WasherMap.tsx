@@ -45,7 +45,7 @@ export const WasherMap: React.FC = () => {
 
   useEffect(() => {
     load()
-    return washerService.watch('washer-map-live', ['washer_locations'], load)
+    return washerService.watch('washer-map-live', ['washer_locations', 'staff'], load)
   }, [load])
 
   useEffect(() => {
