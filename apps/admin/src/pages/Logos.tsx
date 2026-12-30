@@ -115,7 +115,7 @@ export const Logos: React.FC = () => {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim()) {
-      showToast('Logo ka naam likho', 'warning')
+      showToast('Enter a logo name', 'warning')
       return
     }
     if (!imageUrl.trim()) {

@@ -304,7 +304,7 @@ export const ServiceArea: React.FC = () => {
         <div className="flex flex-col gap-4 md:flex-row md:items-end">
           <div className="min-w-0 flex-1">
             <Input
-              label="Area ka naam"
+              label="Area name"
               isRequired
               value={name}
               onChange={setName}
