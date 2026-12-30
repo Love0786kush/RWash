@@ -226,7 +226,7 @@ export function FileUpload({
       }}
       className={cx(
         "group relative h-[164px] w-full shrink-0 rounded-2xl outline-none",
-        "transition-colors duration-300 ease-out",
+        "transition-colors duration-200 ease-out",
         busy ? "bg-background-primary-default" : "cursor-pointer bg-background-secondary-default",
         "focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus-ring",
         className,

@@ -92,7 +92,7 @@ export function SearchField({
       onChange={change}
       onClear={onClear}
       aria-label={ariaLabel ?? (!label ? placeholder : undefined)}
-      className={cx("group flex w-full flex-col items-start gap-1", className)}
+      className={cx("group flex w-full flex-col items-start gap-1 transition-opacity duration-150", className)}
     >
       {({ isEmpty, isDisabled, isInvalid }) => (
         <>
