@@ -197,7 +197,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           )}
           <div
             className={cx(
-              'flex min-w-0 flex-col transition-[max-width,opacity,filter] duration-300 ease-in-out',
+              'flex min-w-0 flex-col transition-[max-width,opacity,filter] duration-200 ease-in-out',
               showExpanded ? 'max-w-40 opacity-100 blur-0' : 'max-w-0 overflow-hidden opacity-0 blur-[3px]',
             )}
           >
