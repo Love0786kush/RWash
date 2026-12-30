@@ -44,6 +44,32 @@ function cleanBannerPatch(a: any): Record<string, unknown> {
   return out;
 }
 
+// deno-lint-ignore no-explicit-any
+function cleanCampaignPatch(a: any): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if ('name' in a) out.name = String(a.name ?? '').trim().slice(0, 200);
+  if ('title' in a) out.title = String(a.title ?? '').trim().slice(0, 200);
+  if ('subtitle' in a) out.subtitle = a.subtitle ? String(a.subtitle).slice(0, 200) : null;
+  if ('body' in a) out.body = String(a.body ?? '').trim().slice(0, 2000);
+  if ('image_url' in a) out.image_url = a.image_url ? String(a.image_url) : null;
+  if ('deep_link' in a) out.deep_link = a.deep_link ? String(a.deep_link).slice(0, 500) : null;
+  if ('platform' in a) out.platform = ['app', 'website', 'both'].includes(a.platform) ? a.platform : 'both';
+  if ('target_audience' in a) out.target_audience = a.target_audience === 'selected_users' ? 'selected_users' : 'all';
+  if ('target_user_ids' in a) out.target_user_ids = Array.isArray(a.target_user_ids) ? a.target_user_ids.filter((x: unknown) => typeof x === 'string').slice(0, 500) : [];
+  if ('action_buttons' in a) out.action_buttons = Array.isArray(a.action_buttons) ? a.action_buttons.slice(0, 3) : [];
+  if ('sound' in a) out.sound = a.sound !== false;
+  if ('vibration' in a) out.vibration = a.vibration !== false;
+  if ('live_clock' in a) out.live_clock = a.live_clock === true;
+  if ('clock_timezone' in a) out.clock_timezone = String(a.clock_timezone ?? 'Asia/Kolkata').slice(0, 60);
+  if ('clock_format' in a) out.clock_format = ['HH:mm', 'HH:mm:ss'].includes(a.clock_format) ? a.clock_format : 'HH:mm:ss';
+  if ('priority' in a) out.priority = a.priority === 'Normal' ? 'Normal' : 'High';
+  if ('category' in a) out.category = a.category ? String(a.category).slice(0, 80) : null;
+  if ('status' in a) out.status = String(a.status).slice(0, 40);
+  if ('error_log' in a) out.error_log = a.error_log ? String(a.error_log).slice(0, 1000) : null;
+  out.updated_at = new Date().toISOString();
+  return out;
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get('Origin');
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Vary: 'Origin' };
@@ -107,6 +133,25 @@ Deno.serve(async (req) => {
     const { data, error } = await db.from('banners').update(patch).eq('id', id).select('*').single();
     if (error) { console.error('admin-content banner update failed', error.code); return reply(500, { error: 'SAVE_FAILED' }); }
     return reply(200, { banner: data });
+  }
+  if (action === 'campaign-create' || action === 'campaign-update' || action === 'campaign-delete') {
+    if (action === 'campaign-delete') {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return reply(400, { error: 'BAD_AD' });
+      const { error } = await db.from('notification_campaigns').delete().eq('id', id);
+      if (error) { console.error('admin-content campaign delete failed', error.code); return reply(500, { error: 'DELETE_FAILED' }); }
+      return reply(200, { ok: true });
+    }
+    const patch = cleanCampaignPatch(body?.campaign ?? {});
+    if (action === 'campaign-create') {
+      if (!patch.title || !patch.body) return reply(400, { error: 'BAD_AD' });
+      const { data, error } = await db.from('notification_campaigns').insert([patch]).select('*').single();
+      if (error) { console.error('admin-content campaign create failed', error.code); return reply(500, { error: 'SAVE_FAILED' }); }
+      return reply(200, { campaign: data });
+    }
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return reply(400, { error: 'BAD_AD' });
+    const { data, error } = await db.from('notification_campaigns').update(patch).eq('id', id).select('*').single();
+    if (error) { console.error('admin-content campaign update failed', error.code); return reply(500, { error: 'SAVE_FAILED' }); }
+    return reply(200, { campaign: data });
   }
   return reply(400, { error: 'BAD_AD' });
 });

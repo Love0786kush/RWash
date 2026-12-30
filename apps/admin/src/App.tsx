@@ -32,6 +32,7 @@ const Washers = React.lazy(() => import('./pages/Washers').then((m) => ({ defaul
 const WasherDocuments = React.lazy(() => import('./pages/WasherDocuments').then((m) => ({ default: m.WasherDocuments })))
 const WasherMap = React.lazy(() => import('./pages/WasherMap').then((m) => ({ default: m.WasherMap })))
 const WasherWallet = React.lazy(() => import('./pages/WasherWallet').then((m) => ({ default: m.WasherWallet })))
+const WasherPush = React.lazy(() => import('./pages/WasherPush').then((m) => ({ default: m.WasherPush })))
 const Devices = React.lazy(() => import('./pages/Devices').then((m) => ({ default: m.Devices })))
 const Campaigns = React.lazy(() => import('./pages/Campaigns').then((m) => ({ default: m.Campaigns })))
 
@@ -213,6 +214,7 @@ const AppContent: React.FC = () => {
         <Route path="/washer-documents" element={<WasherDocuments />} />
         <Route path="/washer-map" element={<WasherMap />} />
         <Route path="/washer-wallet" element={<WasherWallet />} />
+<Route path="/washer-push" element={<WasherPush />} />
         <Route path="/devices" element={<Devices />} />
         <Route path="/services" element={<Services />} />
         <Route path="/customers" element={<Customers />} />

@@ -10,6 +10,7 @@ import {
   RiNotification3Line,
   RiRefreshLine,
   RiSendPlaneLine,
+  RiUserLine,
 } from '@remixicon/react'
 import { Button } from '@/components/base/buttons/button'
 import { Chip } from '@/components/base/badges/chip'
@@ -17,6 +18,7 @@ import { Checkbox } from '@/components/base/checkbox/checkbox'
 import { FileUpload } from '@/components/base/file-upload/file-upload'
 import { Input } from '@/components/base/input/input'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/base/modal/modal'
+import { Pagination } from '@/components/base/pagination/pagination'
 import { SearchField } from '@/components/base/search-field/search-field'
 import { Select, SelectItem } from '@/components/base/select/select'
 import { Spinner } from '@/components/base/spinner/spinner'
@@ -142,6 +144,109 @@ const emptyForm = {
   priority: 'High' as 'High' | 'Normal',
 }
 
+export interface PushTemplate {
+  id: string
+  label: string
+  description: string
+  name: string
+  title: string
+  subtitle: string
+  body: string
+  deepLink: string
+  custom?: boolean
+}
+
+const BUILT_IN_TEMPLATES: PushTemplate[] = [
+  {
+    id: 'offer',
+    label: 'Weekend offer',
+    description: 'Limited-time offer on a wash',
+    name: 'Weekend offer',
+    title: 'Weekend offer for your car',
+    subtitle: 'RWash',
+    body: 'Get a fresh shine this weekend, right at your doorstep. Tap to book your wash now.',
+    deepLink: '/book',
+  },
+  {
+    id: 'booking-reminder',
+    label: 'Booking reminder',
+    description: 'Before the scheduled wash',
+    name: 'Booking reminder',
+    title: 'Your wash is coming up',
+    subtitle: 'RWash',
+    body: 'Your RWash booking is scheduled soon. Please keep the car keys ready — see you shortly!',
+    deepLink: '/book',
+  },
+  {
+    id: 'washer-on-way',
+    label: 'Washer on the way',
+    description: 'When the washer starts',
+    name: 'Washer on the way',
+    title: 'Your washer is on the way',
+    subtitle: 'RWash',
+    body: 'Your RWash washer is heading to your car now. Please keep the keys handy.',
+    deepLink: '/book',
+  },
+  {
+    id: 'payment-pending',
+    label: 'Payment pending',
+    description: 'Booking confirmed, payment due',
+    name: 'Payment pending',
+    title: 'Payment pending',
+    subtitle: 'RWash',
+    body: 'Your booking is confirmed. Please complete the payment so we can keep your slot reserved.',
+    deepLink: '/book',
+  },
+  {
+    id: 'service-done',
+    label: 'Service done',
+    description: 'After the wash finishes',
+    name: 'Service done',
+    title: 'How was your wash?',
+    subtitle: 'RWash',
+    body: 'Your car is shining again. Tap to rate your experience — it helps us serve you better.',
+    deepLink: '/book',
+  },
+  {
+    id: 'welcome',
+    label: 'Welcome',
+    description: 'For new customers',
+    name: 'Welcome to RWash',
+    title: 'Welcome to RWash',
+    subtitle: 'RWash',
+    body: 'Thanks for joining RWash. Book your first doorstep car wash in a few taps.',
+    deepLink: '/',
+  },
+]
+
+const TEMPLATE_STORAGE_KEY = 'rwash:push-templates'
+
+const loadCustomTemplates = (): PushTemplate[] => {
+  try {
+    const raw = localStorage.getItem(TEMPLATE_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? (parsed as PushTemplate[]) : []
+  } catch {
+    return []
+  }
+}
+
+// Campaign mutations edge function (admin-content) se: direct REST writes kuch
+// browser ad-blockers rok dete hain, isliye saari writes yahi se jaati hain.
+async function mutateCampaign(body: Record<string, unknown>): Promise<any> {
+  const { data, error } = await supabase.functions.invoke('admin-content', { body })
+  if (!error) return data
+  const answer = await (error as { context?: Response }).context?.json?.().catch(() => null)
+  const code = (answer as { error?: string } | null)?.error ?? ''
+  throw new Error(
+    code === 'SAVE_FAILED'
+      ? 'Could not save the notification (server error)'
+      : code === 'DELETE_FAILED'
+        ? 'Could not delete the notification (server error)'
+        : error.message,
+  )
+}
+
 export const Campaigns: React.FC = () => {
   const { showToast } = useToast()
   const [campaigns, setCampaigns] = useState<CampaignItem[]>([])
@@ -160,6 +265,17 @@ export const Campaigns: React.FC = () => {
   const [trackingCampaign, setTrackingCampaign] = useState<CampaignItem | null>(null)
   const [trackingLogs, setTrackingLogs] = useState<CampaignLog[]>([])
   const [trackingLoading, setTrackingLoading] = useState(false)
+  const [customTemplates, setCustomTemplates] = useState<PushTemplate[]>(() => loadCustomTemplates())
+  const [templateId, setTemplateId] = useState('')
+  const [page, setPage] = useState(1)
+  const [quickUserId, setQuickUserId] = useState('')
+  const [quickSearch, setQuickSearch] = useState('')
+  const [quickTemplateId, setQuickTemplateId] = useState('')
+  const [quickTitle, setQuickTitle] = useState('')
+  const [quickBody, setQuickBody] = useState('')
+  const [quickSending, setQuickSending] = useState(false)
+
+  const allTemplates = [...BUILT_IN_TEMPLATES, ...customTemplates]
 
   useEffect(() => () => {
     if (imagePreview?.startsWith('blob:')) URL.revokeObjectURL(imagePreview)
@@ -186,7 +302,7 @@ export const Campaigns: React.FC = () => {
         setSetupError(error.message)
         setCampaigns([])
       } else {
-        const rows = ((data ?? []) as unknown as CampaignItem[])
+        const rows = ((data ?? []) as unknown as CampaignItem[]).filter((c) => c.category !== 'washer')
         cacheRef.current = { rows, at: Date.now() }
         setCampaigns(rows)
         setSetupError(null)
@@ -262,6 +378,10 @@ export const Campaigns: React.FC = () => {
   }, [])
 
   const dispatch = async (campaign: CampaignItem) => {
+    if (campaign.target_audience === 'selected_users' && !(campaign.target_user_ids?.length)) {
+      showToast('No users selected for this notification', 'warning')
+      return
+    }
     setSendingId(campaign.id)
     try {
       const { data: sessionData } = await supabase.auth.getSession()
@@ -302,10 +422,11 @@ export const Campaigns: React.FC = () => {
       showToast(`Sent to ${result.success ?? 0} devices${result.failed ? ` · ${result.failed} failed` : ''}`, 'success')
       await fetchCampaigns(true)
     } catch (err: any) {
-      await supabase.from('notification_campaigns').update({
-        status: 'Failed',
-        error_log: err.message ?? 'Send failed',
-      }).eq('id', campaign.id)
+      await mutateCampaign({
+        action: 'campaign-update',
+        id: campaign.id,
+        campaign: { status: 'Failed', error_log: err.message ?? 'Send failed' },
+      }).catch(() => null)
       showToast(err.message ?? 'Send failed', 'error')
       await fetchCampaigns(true)
     } finally {
@@ -343,9 +464,10 @@ export const Campaigns: React.FC = () => {
     }
   }
 
-  const openComposer = (campaign?: CampaignItem) => {
+  const openComposer = (campaign?: CampaignItem, template?: PushTemplate) => {
     if (campaign) {
       setEditingId(campaign.id)
+      setTemplateId('')
       setImagePreview(campaign.image_url ?? null)
       setForm({
         name: campaign.name,
@@ -365,8 +487,21 @@ export const Campaigns: React.FC = () => {
         clockFormat: campaign.clock_format === 'HH:mm' ? 'HH:mm' : 'HH:mm:ss',
         priority: campaign.priority === 'Normal' ? 'Normal' : 'High',
       })
+    } else if (template) {
+      setEditingId(null)
+      setTemplateId(template.id)
+      setImagePreview(null)
+      setForm({
+        ...emptyForm,
+        name: template.name,
+        title: template.title,
+        subtitle: template.subtitle,
+        body: template.body,
+        deepLink: template.deepLink,
+      })
     } else {
       setEditingId(null)
+      setTemplateId('')
       setImagePreview(null)
       setForm(emptyForm)
     }
@@ -376,6 +511,10 @@ export const Campaigns: React.FC = () => {
   const handleSave = async (sendNow: boolean) => {
     if (!form.name.trim() || !form.title.trim() || !form.body.trim()) {
       showToast('Name, title and message are required', 'warning')
+      return
+    }
+    if (form.audience === 'selected_users' && !form.selectedIds.length) {
+      showToast('Select at least one user, or switch the audience to All users', 'warning')
       return
     }
     setSaving(true)
@@ -401,23 +540,19 @@ export const Campaigns: React.FC = () => {
         updated_at: new Date().toISOString(),
       }
 
-      let id = editingId
+      let saved: CampaignItem
       if (editingId) {
-        const { error } = await supabase.from('notification_campaigns').update(payload).eq('id', editingId)
-        if (error) throw error
+        const res = await mutateCampaign({ action: 'campaign-update', id: editingId, campaign: payload })
+        saved = res.campaign as CampaignItem
       } else {
-        const { data, error } = await supabase.from('notification_campaigns').insert([payload]).select('id').single()
-        if (error) throw error
-        id = (data as any)?.id
+        const res = await mutateCampaign({ action: 'campaign-create', campaign: payload })
+        saved = res.campaign as CampaignItem
       }
 
       setComposerOpen(false)
       await fetchCampaigns(true)
-      if (sendNow && id) {
-        const created = campaigns.find((c) => c.id === id) ?? {
-          ...(payload as CampaignItem), id, created_at: new Date().toISOString(),
-        }
-        await dispatch(created as CampaignItem)
+      if (sendNow && saved) {
+        await dispatch(saved)
       } else {
         showToast('Notification saved', 'success')
       }
@@ -430,11 +565,100 @@ export const Campaigns: React.FC = () => {
 
   const handleDelete = async (campaign: CampaignItem) => {
     if (!window.confirm(`Delete "${campaign.name}"?`)) return
-    const { error } = await supabase.from('notification_campaigns').delete().eq('id', campaign.id)
-    if (error) showToast(error.message, 'error')
-    else {
+    try {
+      await mutateCampaign({ action: 'campaign-delete', id: campaign.id })
       showToast('Notification deleted', 'success')
       await fetchCampaigns(true)
+    } catch (err: any) {
+      showToast(err.message ?? 'Could not delete notification', 'error')
+    }
+  }
+
+  const persistCustomTemplates = (next: PushTemplate[]) => {
+    setCustomTemplates(next)
+    try { localStorage.setItem(TEMPLATE_STORAGE_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+  }
+
+  const saveCurrentAsTemplate = () => {
+    if (!form.title.trim() || !form.body.trim()) {
+      showToast('Add a title and message first, then save as template', 'warning')
+      return
+    }
+    const label = window.prompt('Template name (shown in your template list)')?.trim()
+    if (!label) return
+    const template: PushTemplate = {
+      id: `custom_${Date.now()}`,
+      label,
+      description: 'Saved template',
+      name: form.name.trim() || label,
+      title: form.title.trim(),
+      subtitle: form.subtitle.trim(),
+      body: form.body.trim(),
+      deepLink: form.deepLink.trim() || '/book',
+      custom: true,
+    }
+    persistCustomTemplates([...customTemplates, template])
+    showToast('Template saved', 'success')
+  }
+
+  const applyTemplateToForm = (template: PushTemplate) => {
+    setImagePreview(null)
+    setForm((f) => ({
+      ...f,
+      name: template.name,
+      title: template.title,
+      subtitle: template.subtitle,
+      body: template.body,
+      deepLink: template.deepLink,
+      imageUrl: null,
+      actionButtons: [bookingsButton, closeButton],
+    }))
+  }
+
+  const applyQuickTemplate = (id: string) => {
+    setQuickTemplateId(id)
+    const template = allTemplates.find((t) => t.id === id)
+    if (template) {
+      setQuickTitle(template.title)
+      setQuickBody(template.body)
+    }
+  }
+
+  const handleQuickSend = async () => {
+    if (!quickUserId) {
+      showToast('Pick a user first', 'warning')
+      return
+    }
+    if (!quickTitle.trim() || !quickBody.trim()) {
+      showToast('Title and message are required', 'warning')
+      return
+    }
+    const user = targets.find((u) => u.id === quickUserId)
+    setQuickSending(true)
+    try {
+      const res = await mutateCampaign({
+        action: 'campaign-create',
+        campaign: {
+          name: `Quick push — ${user?.name ?? 'user'}`,
+          title: quickTitle.trim(),
+          body: quickBody.trim(),
+          platform: 'both',
+          target_audience: 'selected_users',
+          target_user_ids: [quickUserId],
+          deep_link: '/book',
+          action_buttons: [bookingsButton, closeButton],
+          sound: true,
+          vibration: true,
+          live_clock: false,
+          priority: 'High',
+          status: 'Sending',
+        },
+      })
+      await dispatch(res.campaign as CampaignItem)
+    } catch (err: any) {
+      showToast(err.message ?? 'Could not send push', 'error')
+    } finally {
+      setQuickSending(false)
     }
   }
 
@@ -462,6 +686,15 @@ export const Campaigns: React.FC = () => {
   const totalSent = campaigns.reduce((sum, c) => sum + (c.successfully_sent ?? 0), 0)
   const activeCount = campaigns.filter((c) => c.status === 'Sending' || c.status === 'Scheduled').length
 
+  const PAGE_SIZE = 8
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  const quickUsers = targets
+    .filter((u) => !quickSearch || `${u.name} ${u.phone ?? ''} ${u.email ?? ''}`.toLowerCase().includes(quickSearch.toLowerCase()))
+    .slice(0, 50)
+
   const cardClass = 'rounded-3xl border border-border-button-default bg-background-primary-default shadow-xs'
   const labelClass = 'text-body-2-semibold text-text-secondary'
   const fieldClass = 'w-full'
@@ -475,7 +708,7 @@ export const Campaigns: React.FC = () => {
             Push Notifications
           </h1>
           <p className="text-body-2-medium text-text-secondary">
-            Compose once from the database. App, website, or both.
+            Ready templates, one-user FCM sends, and broadcasts to everyone.
           </p>
         </div>
         <Button variant="primary" leadingIcon={RiAddLine} onClick={() => openComposer()}>
@@ -494,7 +727,7 @@ export const Campaigns: React.FC = () => {
         </div>
       )}
 
-      <div className={cx(cardClass, 'grid grid-cols-1 gap-4 p-5 sm:grid-cols-3')}>
+      <div className={cx(cardClass, 'grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4')}>
         <div className="flex flex-col gap-1">
           <p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">Saved notifications</p>
           <p className="text-title-1-semibold text-text-primary">{campaigns.length}</p>
@@ -507,6 +740,137 @@ export const Campaigns: React.FC = () => {
           <p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">In progress</p>
           <p className="text-title-1-semibold text-text-primary">{activeCount}</p>
         </div>
+        <div className="flex flex-col gap-1">
+          <p className="text-caption-1-semibold uppercase tracking-widest text-text-tertiary">Users on FCM</p>
+          <p className="text-title-1-semibold text-text-primary">{targets.length}</p>
+        </div>
+      </div>
+
+      <div className={cx(cardClass, 'space-y-3 p-5')}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-body-medium text-text-primary">Templates</p>
+            <p className="text-body-2-regular text-text-secondary">
+              One tap fills the composer — tweak the text, then send.
+            </p>
+          </div>
+          <Chip color="gray" variant="caption">{allTemplates.length} templates</Chip>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {allTemplates.map((t) => (
+            <div
+              key={t.id}
+              className="flex flex-col gap-2 rounded-2xl border border-border-button-default bg-background-secondary-default p-4"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-body-2-semibold text-text-primary">{t.label}</p>
+                {t.custom && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    leadingIcon={RiCloseLine}
+                    aria-label={`Remove template ${t.label}`}
+                    onClick={() => persistCustomTemplates(customTemplates.filter((x) => x.id !== t.id))}
+                  />
+                )}
+              </div>
+              <p className="text-body-2-regular text-text-tertiary">{t.description}</p>
+              <p className="truncate text-body-2-semibold text-text-primary">{t.title}</p>
+              <p className="line-clamp-2 text-body-2-regular text-text-secondary">{t.body}</p>
+              <Button variant="secondary" size="small" className="mt-auto" onClick={() => openComposer(undefined, t)}>
+                Use template
+              </Button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className={cx(cardClass, 'space-y-4 p-5')}>
+        <div className="space-y-1">
+          <p className="flex items-center gap-2 text-body-medium text-text-primary">
+            <RiUserLine className="size-5 text-foreground-icon-secondary" aria-hidden />
+            Send to one user
+          </p>
+          <p className="text-body-2-regular text-text-secondary">
+            Pick one customer — the push goes only to their devices via FCM.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <span className={labelClass}>Customer (has FCM token)</span>
+            <SearchField
+              aria-label="Search customers"
+              shape="rounded"
+              value={quickSearch}
+              onChange={setQuickSearch}
+              placeholder="Search name or phone"
+              className="w-full"
+            />
+            <Select
+              aria-label="Select user"
+              className={fieldClass}
+              selectedKey={quickUserId || undefined}
+              onSelectionChange={(key) => setQuickUserId(String(key))}
+            >
+              {quickUsers.map((u) => (
+                <SelectItem key={u.id} id={u.id}>
+                  {u.name}{u.phone ? ` · ${u.phone}` : ''}
+                </SelectItem>
+              ))}
+            </Select>
+            <p className="text-body-2-regular text-text-tertiary">
+              {targets.length
+                ? `Showing ${quickUsers.length} of ${targets.length} users with an active FCM token.`
+                : 'No users have registered an FCM token yet. Ask them to open the app or website once.'}
+            </p>
+          </div>
+          <div className="space-y-2">
+            <span className={labelClass}>Template (optional)</span>
+            <Select
+              aria-label="Quick send template"
+              className={fieldClass}
+              selectedKey={quickTemplateId || undefined}
+              onSelectionChange={(key) => applyQuickTemplate(String(key))}
+            >
+              {allTemplates.map((t) => (
+                <SelectItem key={t.id} id={t.id}>{t.label}</SelectItem>
+              ))}
+            </Select>
+            <p className="text-body-2-regular text-text-tertiary">
+              The template fills title and message below — edit freely before sending.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-4">
+          <Input
+            label="Title"
+            className={fieldClass}
+            value={quickTitle}
+            onChange={setQuickTitle}
+            placeholder="Short, clear headline"
+          />
+          <Textarea
+            label="Message"
+            className={fieldClass}
+            value={quickBody}
+            onChange={setQuickBody}
+            placeholder="What should this customer read?"
+            rows={2}
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-body-2-regular text-text-tertiary">
+            Saved as a campaign, so delivery shows in tracking below.
+          </p>
+          <Button
+            variant="primary"
+            leadingIcon={RiSendPlaneLine}
+            disabled={quickSending || !quickUserId}
+            onClick={handleQuickSend}
+          >
+            {quickSending ? 'Sending…' : 'Send via FCM'}
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row">
@@ -514,14 +878,14 @@ export const Campaigns: React.FC = () => {
           aria-label="Search notifications"
           shape="rounded"
           value={search}
-          onChange={setSearch}
+          onChange={(value) => { setSearch(value); setPage(1) }}
           placeholder="Search notifications"
           className="flex-1"
         />
         <Select
           aria-label="Platform filter"
           selectedKey={platformFilter}
-          onSelectionChange={(key) => setPlatformFilter(key as typeof platformFilter)}
+          onSelectionChange={(key) => { setPlatformFilter(key as typeof platformFilter); setPage(1) }}
         >
           <SelectItem id="all">All platforms</SelectItem>
           <SelectItem id="app">App</SelectItem>
@@ -546,8 +910,9 @@ export const Campaigns: React.FC = () => {
           </div>
         </div>
       ) : (
+        <>
         <div className="grid grid-cols-1 gap-3">
-          {filtered.map((c) => (
+          {paged.map((c) => (
             <div
               key={c.id}
               className={cx(cardClass, 'flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between')}
@@ -557,6 +922,11 @@ export const Campaigns: React.FC = () => {
                 <p className="mt-0.5 truncate text-body-2-regular text-text-secondary">{c.body}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <Chip color="gray" variant="caption">{c.platform ?? 'both'}</Chip>
+                  <Chip color="gray" variant="caption">
+                    {c.target_audience === 'selected_users'
+                      ? `${c.target_user_ids?.length ?? 0} selected user${(c.target_user_ids?.length ?? 0) === 1 ? '' : 's'}`
+                      : 'All users'}
+                  </Chip>
                   <Chip color="blue" variant="caption">{c.status}</Chip>
                   <Chip color="lime" variant="caption">{c.successfully_sent ?? 0} sent</Chip>
                   <Chip color="rose" variant="caption">{c.failed_send ?? 0} failed</Chip>
@@ -586,6 +956,12 @@ export const Campaigns: React.FC = () => {
             </div>
           ))}
         </div>
+        {totalPages > 1 && (
+          <div className="flex justify-center">
+            <Pagination page={safePage} totalPages={totalPages} onChange={setPage} aria-label="Notifications pages" />
+          </div>
+        )}
+        </>
       )}
 
       {composerOpen && (
@@ -599,6 +975,27 @@ export const Campaigns: React.FC = () => {
               showCloseButton={false}
             />
             <ModalBody className="space-y-4">
+              <div className="space-y-1">
+                <span className={labelClass}>Start from a template</span>
+                <Select
+                  aria-label="Template"
+                  className={fieldClass}
+                  selectedKey={templateId || undefined}
+                  onSelectionChange={(key) => {
+                    const template = allTemplates.find((t) => t.id === String(key))
+                    setTemplateId(String(key))
+                    if (template) applyTemplateToForm(template)
+                  }}
+                >
+                  {allTemplates.map((t) => (
+                    <SelectItem key={t.id} id={t.id}>{t.label}</SelectItem>
+                  ))}
+                </Select>
+                <p className="text-body-2-regular text-text-tertiary">
+                  Picking a template fills the fields below — nothing is sent until you press Save &amp; send.
+                </p>
+              </div>
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Input
                   label="Internal name"
@@ -928,6 +1325,7 @@ export const Campaigns: React.FC = () => {
                 {saving ? 'Working…' : 'Save & send'}
               </Button>
               <Button type="submit" variant="secondary" disabled={saving}>Save draft</Button>
+              <Button variant="secondary" disabled={saving} onClick={saveCurrentAsTemplate}>Save as template</Button>
               <Button variant="ghost" onClick={() => setComposerOpen(false)}>Close</Button>
             </ModalFooter>
           </form>
