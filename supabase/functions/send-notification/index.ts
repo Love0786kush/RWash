@@ -10,7 +10,7 @@ import { isAllowedOrigin } from '../_shared/origins.ts'
 
 function cors(origin: string | null) {
   const headers: Record<string, string> = { Vary: 'Origin' }
-  if (origin && isAllowedOrigin(origin)) headers['Access-Control-Allow-Origin'] = origin
+  if (origin && (isAllowedOrigin(origin) || origin === 'http://127.0.0.1:5175' || origin === 'http://localhost:5175')) headers['Access-Control-Allow-Origin'] = origin
   headers['Access-Control-Allow-Headers'] = 'authorization, x-client-info, apikey, content-type'
   headers['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
   return headers
@@ -74,7 +74,7 @@ serve(async (req: Request) => {
   const origin = req.headers.get('Origin')
   const headers = cors(origin)
   if (req.method === 'OPTIONS') return new Response(null, { headers })
-  if (!isAllowedOrigin(origin)) {
+  if (!isAllowedOrigin(origin) && origin !== 'http://127.0.0.1:5175' && origin !== 'http://localhost:5175') {
     return new Response(JSON.stringify({ error: 'Forbidden origin' }), {
       status: 403,
       headers: { 'Content-Type': 'application/json', ...headers },
@@ -121,7 +121,7 @@ serve(async (req: Request) => {
       deepLink, campaignId: rawCampaignId, actionButtons = [], sound = true,
       vibration = true, priority = 'High', platform = 'both',
       subtitle, liveClock = false, clockTimezone = 'Asia/Kolkata',
-      clockFormat = 'HH:mm:ss',
+      clockFormat = 'HH:mm:ss', audience,
     } = body
     const campaignId = rawCampaignId ?? body.campaign_id
 
@@ -169,7 +169,7 @@ serve(async (req: Request) => {
 
     const ids: string[] = Array.isArray(userIds)
       ? userIds.slice(0, 500)
-      : (userId ? [userId] : [])
+      : (userId ? [userId] : (Array.isArray(body.washerIds) ? body.washerIds.slice(0, 500) : []))
 
     let result: {
       success: number
@@ -177,7 +177,9 @@ serve(async (req: Request) => {
       invalid: string[]
       logs: Array<{ event: 'sent' | 'failed'; token_hint: string; detail?: string }>
     }
-    if (type === 'topic') {
+    if (type === 'washer' || audience === 'washer' || audience === 'washers') {
+      result = await sendToWashers(supabase, ids.length ? ids : null, title, message, imageUrl, deepLink, buttons, sound, vibration, priority, platform, extras)
+    } else if (type === 'topic') {
       result = await sendTopic(topic || 'all_users', title, message, imageUrl, deepLink, buttons, sound, vibration, priority, extras)
     } else if (type === 'user' || (type === 'custom' && ids.length)) {
       result = await sendToUsers(supabase, ids, title, message, imageUrl, deepLink, buttons, sound, vibration, priority, platform, extras)
@@ -265,6 +267,40 @@ async function sendBroadcast(
   return sendTokens(supabase, tokens, title, message, imageUrl, deepLink, buttons, sound, vibration, priority, extras)
 }
 
+// Washer-only send: tokens washer_devices se, plus staff se linked auth user
+// ke customer-table tokens (register-fcm-token dono me likhta hai). Customers
+// ke tokens is path me kabhi nahi aate. staffIds null = saare washers.
+async function sendToWashers(
+  supabase: any, staffIds: string[] | null, title: string, message: string,
+  imageUrl?: string, deepLink?: string, buttons: any[] = [],
+  sound = true, vibration = true, priority = 'High', platform = 'both',
+  extras: Record<string, unknown> = {}
+) {
+  const tokenSet = new Set<string>()
+
+  let deviceQuery = supabase.from('washer_devices').select('token')
+  if (staffIds) deviceQuery = deviceQuery.in('staff_id', staffIds)
+  const { data: deviceRows } = await deviceQuery
+  for (const row of deviceRows || []) {
+    if (row.token) tokenSet.add(row.token)
+  }
+
+  let staffQuery = supabase.from('staff').select('user_id')
+  if (staffIds) staffQuery = staffQuery.in('id', staffIds)
+  const { data: staffRows } = await staffQuery
+  const staffUserIds = (staffRows || []).map((r: any) => r.user_id).filter(Boolean)
+  if (staffUserIds.length) {
+    let userQuery = supabase.from('user_fcm_tokens').select('fcm_token').in('user_id', staffUserIds).eq('is_active', true)
+    userQuery = applyPlatform(userQuery, platform)
+    const { data: userRows } = await userQuery
+    for (const row of userRows || []) {
+      if (row.fcm_token) tokenSet.add(row.fcm_token)
+    }
+  }
+
+  return sendTokens(supabase, Array.from(tokenSet), title, message, imageUrl, deepLink, buttons, sound, vibration, priority, extras, 'washer_devices')
+}
+
 async function sendTopic(
   topic: string, title: string, message: string, imageUrl?: string,
   deepLink?: string, buttons: any[] = [], sound = true,
@@ -286,7 +322,8 @@ async function sendTokens(
   supabase: any, tokens: string[], title: string, message: string,
   imageUrl?: string, deepLink?: string, buttons: any[] = [],
   sound = true, vibration = true, priority = 'High',
-  extras: Record<string, unknown> = {}
+  extras: Record<string, unknown> = {},
+  invalidTable: 'user_fcm_tokens' | 'washer_devices' = 'user_fcm_tokens'
 ) {
   let success = 0
   let failed = 0
@@ -311,6 +348,9 @@ async function sendTokens(
 
   if (invalid.length) {
     await supabase.from('user_fcm_tokens').update({ is_active: false }).in('fcm_token', invalid)
+    if (invalidTable === 'washer_devices') {
+      await supabase.from('washer_devices').delete().in('token', invalid)
+    }
   }
   return { success, failed, invalid, logs }
 }

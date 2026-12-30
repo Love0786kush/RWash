@@ -59,6 +59,7 @@ const menuSections: { label: string; items: NavItem[] }[] = [
       { name: 'Washer Documents', path: '/washer-documents', icon: RiFileShieldLine },
       { name: 'Washer Map', path: '/washer-map', icon: RiMapPinLine },
       { name: 'Washer Wallet', path: '/washer-wallet', icon: RiWalletLine },
+      { name: 'Washer Push', path: '/washer-push', icon: RiNotification3Line },
       { name: 'Devices', path: '/devices', icon: RiSmartphoneLine },
     ],
   },
@@ -99,7 +100,7 @@ const menuSections: { label: string; items: NavItem[] }[] = [
 const menuItems: NavItem[] = menuSections.flatMap((s) => s.items)
 
 /** Washer mode: Dashboard + Bookings (common) ke saath washer section alag se khulta hai. */
-const WASHER_ALLOWED = new Set(['/', '/bookings', '/washers', '/washer-documents', '/washer-map', '/washer-wallet', '/devices'])
+const WASHER_ALLOWED = new Set(['/', '/bookings', '/washers', '/washer-documents', '/washer-map', '/washer-wallet', '/washer-push', '/devices'])
 
 type ModeMeta = { id: AdminMode; label: string; icon: NavIcon }
 const MODES: ModeMeta[] = [
