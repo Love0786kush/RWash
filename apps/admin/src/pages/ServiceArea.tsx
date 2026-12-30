@@ -166,12 +166,12 @@ export const ServiceArea: React.FC = () => {
 
   const handleSave = async () => {
     if (!name.trim()) {
-      showToast('Area ka naam likho (e.g. Jaipur Central)', 'warning')
+      showToast('Enter an area name (e.g. Jaipur Central)', 'warning')
       return
     }
     const isPolygon = mode === 'polygon'
     if (isPolygon && polyPoints.length < 3) {
-      showToast('Custom area ke liye kam se kam 3 points par click karo', 'warning')
+      showToast('Click at least 3 points for a custom area', 'warning')
       return
     }
     setSaving(true)
@@ -191,7 +191,7 @@ export const ServiceArea: React.FC = () => {
         is_active: true,
       }])
       if (error) throw error
-      showToast('Service area save! Website/app isi circle me location use karegi.', 'success')
+      showToast('Service area saved! The website/app will use locations inside this circle.', 'success')
       setName('')
       if (isPolygon) setPolyPoints([])
       fetchAreas()
@@ -210,7 +210,7 @@ export const ServiceArea: React.FC = () => {
         .update({ is_active: !area.is_active, updated_at: new Date().toISOString() })
         .eq('id', area.id)
       if (error) throw error
-      showToast(area.is_active ? 'Area band kar diya' : 'Area live kar diya', 'success')
+      showToast(area.is_active ? 'Area disabled' : 'Area is now live', 'success')
       fetchAreas()
     } catch (err: any) {
       showToast('Failed: ' + err.message, 'error')
@@ -242,8 +242,8 @@ export const ServiceArea: React.FC = () => {
       <div className="flex flex-col gap-1 animate-fade-in">
         <h1 className="text-title-1-semibold text-text-primary">Service Area</h1>
         <p className="text-body-2-regular text-text-secondary">
-          Map par click karke center set karo, circle ka size matlab kitni door tak service milegi.
-          Website aur app isi area ke andar ki location use karegi.
+          Click the map to set the center — the circle size decides how far service reaches.
+          The website and app only use locations inside this area.
         </p>
       </div>
 
@@ -268,7 +268,7 @@ export const ServiceArea: React.FC = () => {
             <>
               <span className="text-body-2-regular text-text-secondary">
                 Points: {polyPoints.length}
-                {drawing ? ' — map par click karke area banao, phir Finish Drawing dabao' : ' — drawing band hai, naam deke Save karo'}
+                {drawing ? ' — click the map to draw the area, then press Finish Drawing' : ' — drawing stopped, give it a name and Save'}
               </span>
               {drawing ? (
                 <Button
@@ -276,11 +276,11 @@ export const ServiceArea: React.FC = () => {
                   variant="secondary"
                   onClick={() => {
                     if (polyPoints.length < 3) {
-                      showToast('Kam se kam 3 points chahiye shape banane ke liye', 'warning')
+                      showToast('At least 3 points are needed to draw a shape', 'warning')
                       return
                     }
                     setDrawing(false)
-                    showToast('Drawing complete — ab naam deke Save karo', 'success')
+                    showToast('Drawing complete — now give it a name and Save', 'success')
                   }}
                 >
                   Finish Drawing
@@ -337,7 +337,7 @@ export const ServiceArea: React.FC = () => {
                   Custom shape: <span className="font-semibold">{polyPoints.length} points</span>
                 </p>
                 <p className="text-caption-1-regular text-text-tertiary">
-                  Map par ghumte hue outline banao — aakhri point pehle point se khud jud jayega.
+                  Draw the outline by moving around the map — the last point joins the first point automatically.
                 </p>
               </>
             )}
@@ -350,7 +350,7 @@ export const ServiceArea: React.FC = () => {
         <div ref={mapDivRef} className="h-[420px] w-full overflow-hidden rounded-2lg border border-border-button-default" />
 
         <p className="text-caption-1-regular text-text-tertiary">
-          Map par kahin bhi click karo — center wahin shift ho jayega aur circle uske hisaab se banega.
+          Click anywhere on the map — the center shifts there and the circle is built around it.
           Map: OpenStreetMap.
         </p>
       </div>
@@ -365,10 +365,10 @@ export const ServiceArea: React.FC = () => {
         ) : areas.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-3xl border border-border-button-default bg-background-primary-default p-10 text-center">
             <RiMapPinLine className="size-10 text-text-tertiary" aria-hidden />
-            <p className="text-body-medium text-text-primary">Abhi koi service area nahi hai</p>
+            <p className="text-body-medium text-text-primary">No service areas yet</p>
             <p className="max-w-md text-body-2-regular text-text-secondary">
-              Upar map par circle bana ke "Save Area" dabao. Jab tak koi area live nahi hai,
-              website/app sab locations accept karegi.
+              Draw a circle on the map above and press "Save Area". Until an area is live,
+              the website/app accepts all locations.
             </p>
           </div>
         ) : (
@@ -406,7 +406,7 @@ export const ServiceArea: React.FC = () => {
                     disabled={busyId === area.id}
                     onClick={() => toggleActive(area)}
                   >
-                    {area.is_active ? 'Band karo' : 'Live karo'}
+                    {area.is_active ? 'Disable' : 'Activate'}
                   </Button>
                   <IconButton
                     icon={RiDeleteBin6Line}
@@ -428,7 +428,7 @@ export const ServiceArea: React.FC = () => {
       <ConfirmDialog
         isOpen={isConfirmOpen}
         title="Delete Service Area?"
-        message={`"${areaToDelete?.name}" delete ho jayega. App/website us circle ko service area nahi manegi.`}
+        message={`"${areaToDelete?.name}" will be deleted. The app/website will no longer treat that circle as a service area.`}
         onConfirm={handleDelete}
         onCancel={() => { setIsConfirmOpen(false); setAreaToDelete(null) }}
         isLoading={deleting}

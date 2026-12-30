@@ -104,7 +104,7 @@ export const Logos: React.FC = () => {
       if (error) throw error
       const { data } = supabase.storage.from('rwash-images').getPublicUrl(filePath)
       setImageUrl(data.publicUrl)
-      showToast('Logo upload ho gaya! Ab Save dabao.', 'success')
+      showToast('Logo uploaded! Now press Save.', 'success')
     } catch (err: any) {
       showToast('Logo upload failed: ' + err.message, 'error')
     } finally {
@@ -119,7 +119,7 @@ export const Logos: React.FC = () => {
       return
     }
     if (!imageUrl.trim()) {
-      showToast('Pehle logo image upload karo', 'warning')
+      showToast('Upload a logo image first', 'warning')
       return
     }
     setSubmitting(true)
@@ -135,11 +135,11 @@ export const Logos: React.FC = () => {
       if (currentLogo) {
         const { error } = await (supabase as any).from('logos').update(payload).eq('id', currentLogo.id)
         if (error) throw error
-        showToast('Logo updated! Website par live badal jayega.', 'success')
+        showToast('Logo updated! It will change live on the website.', 'success')
       } else {
         const { error } = await (supabase as any).from('logos').insert([payload])
         if (error) throw error
-        showToast('Logo added! Website par live badal jayega.', 'success')
+        showToast('Logo added! It will change live on the website.', 'success')
       }
       setIsFormOpen(false)
       fetchLogos()
@@ -176,7 +176,7 @@ export const Logos: React.FC = () => {
         .eq('id', logo.id)
       if (error) throw error
       showToast(
-        logo.is_active ? 'Logo band kar diya — website se hat gaya' : 'Logo live! Website header me dikhega.',
+        logo.is_active ? 'Logo disabled — removed from the website' : 'Logo is now live! It will show in the website header.',
         'success',
       )
       fetchLogos()
@@ -217,8 +217,8 @@ export const Logos: React.FC = () => {
         <div className="flex flex-col gap-1">
           <h1 className="text-title-1-semibold text-text-primary">Logos</h1>
           <p className="text-body-2-regular text-text-secondary">
-            Jis logo ko Live karoge wahi website header me dikhega (ek time par ek hi logo live).
-            Gold logo subscription page par dikhega. Change yahan karo, website par live badal jayega.
+            The logo you set Live is the one shown in the website header (only one logo is live at a time).
+            The Gold logo shows on the subscription page. Change it here and it updates on the website instantly.
           </p>
         </div>
         <Button leadingIcon={RiAddLine} onClick={openAddModal}>Add Logo</Button>
@@ -231,9 +231,9 @@ export const Logos: React.FC = () => {
       ) : logos.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-3xl border border-border-button-default bg-background-primary-default p-10 text-center">
           <RiBrushLine className="size-10 text-text-tertiary" aria-hidden />
-          <p className="text-body-medium text-text-primary">Abhi koi logo nahi hai</p>
+          <p className="text-body-medium text-text-primary">No logos yet</p>
           <p className="max-w-md text-body-2-regular text-text-secondary">
-            "Add Logo" dabao, logo upload karo aur uska type chuno — Default, Festive ya Gold.
+            Click "Add Logo", upload a logo and pick its type — Default, Festive or Gold.
           </p>
           <Button leadingIcon={RiAddLine} onClick={openAddModal}>Add your first logo</Button>
         </div>
@@ -269,7 +269,7 @@ export const Logos: React.FC = () => {
                     disabled={busyId === logo.id}
                     onClick={() => toggleActive(logo)}
                   >
-                    {logo.is_active ? 'Band karo' : 'Live karo'}
+                    {logo.is_active ? 'Disable' : 'Activate'}
                   </Button>
                   <span className="flex-1" />
                   <IconButton icon={RiPencilLine} size="small" aria-label={`Edit ${logo.name}`} onClick={() => openEditModal(logo)} />
@@ -311,12 +311,12 @@ export const Logos: React.FC = () => {
               ))}
             </div>
             <p className="text-caption-1-regular text-text-tertiary">
-              Default + Festive me se jo Live hai wahi header me dikhega. Gold logo subscription page par dikhega.
+              The one set Live among Default + Festive shows in the header. The Gold logo shows on the subscription page.
             </p>
           </div>
 
           <div className="flex flex-col gap-3">
-            <p className="text-body-medium text-text-primary">Logo image upload karo (PNG/JPG/WEBP/SVG)</p>
+            <p className="text-body-medium text-text-primary">Upload logo image (PNG/JPG/WEBP/SVG)</p>
             <FileUpload
               allowedExtensions={UPLOAD_EXTENSIONS}
               maxBytes={10 * 1024 * 1024}
@@ -325,7 +325,7 @@ export const Logos: React.FC = () => {
             {uploadingFile && (
               <div className="flex items-center gap-2">
                 <Spinner size="small" />
-                <span className="text-body-2-regular text-text-secondary">Upload ho raha hai…</span>
+                <span className="text-body-2-regular text-text-secondary">Uploading…</span>
               </div>
             )}
             {imageUrl && (
@@ -334,7 +334,7 @@ export const Logos: React.FC = () => {
               </div>
             )}
             {currentLogo && !imageUrl && (
-              <p className="text-caption-1-regular text-text-tertiary">Current logo laga rahega — naya upload karne par badal jayega.</p>
+              <p className="text-caption-1-regular text-text-tertiary">The current logo stays until you upload a new one.</p>
             )}
           </div>
 
@@ -351,7 +351,7 @@ export const Logos: React.FC = () => {
       <ConfirmDialog
         isOpen={isConfirmOpen}
         title="Delete Logo?"
-        message={`"${logoToDelete?.name}" delete ho jayega aur website se hat jayega.`}
+        message={`"${logoToDelete?.name}" will be deleted and removed from the website.`}
         onConfirm={handleDelete}
         onCancel={() => { setIsConfirmOpen(false); setLogoToDelete(null) }}
         isLoading={submitting}
